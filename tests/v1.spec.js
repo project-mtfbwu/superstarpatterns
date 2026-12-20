@@ -299,3 +299,13 @@ test('QC: replaying a cue after it ends counts again; a bad share link falls bac
   await expect(page.locator('#app')).toBeVisible();
   await expect(page.locator('#toast')).toHaveText('That share link is damaged');
 });
+
+test('songs open as a Spotify search; the real YouTube script can load next to the app', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  const sp = mid(page).locator('[data-row="FM11.01"] a.sp');
+  await expect(sp).toHaveAttribute('href', 'https://open.spotify.com/search/Enter%20Sandman%20Metallica');
+  // The fake IFrame API declares a global `var YT`, like YouTube's own script: no clash means the embed can load.
+  await mid(page).locator('[data-play="FM11.01"]').click();
+  await expect(page.locator('#yt.fake-yt')).toHaveAttribute('data-video', 'CD-E-LDc384');
+  await expect(page.locator('#rp-info a', { hasText: 'Open in Spotify' })).toBeVisible();
+});

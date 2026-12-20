@@ -25,6 +25,7 @@ const ICON = {
   panel: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
   ext: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  spotify: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.5-.7 5.3-.4 7.4.8M8.6 15.3c2-.5 4-.3 5.6.6"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>'
 };
 
@@ -62,12 +63,14 @@ function indexRefs() {
   for (const m of ACTMODES) for (const r of m.refs) REF[r.id] = { r, mode: m, kind: 'scene' };
 }
 const isDirect = st => /^direct match/i.test(st || '');
+/* Spotify: a search for the song (no sign-in, no API); "Title — Artist" becomes "Title Artist". */
+const spotifyURL = r => 'https://open.spotify.com/search/' + encodeURIComponent(r.title.replace(/\s+—\s+/g, ' '));
 const ytWatch = (id, s) => 'https://www.youtube.com/watch?v=' + id + (s ? '&t=' + s + 's' : '');
 const thumb = id => 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
 const toSec = v => { if (!v) return null; const p = String(v).trim().split(':').map(Number); return p.some(isNaN) ? null : p.reduce((a, b) => a * 60 + b, 0); };
 const fromSec = s => s == null || isNaN(s) ? '' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const coverHTML = (m, size = '') => m ? `<span class="cover ${m.kind}" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>${esc(typeof m.num === 'number' ? String(m.num).padStart(2, '0') : m.num)}</b></span>` : `<span class="cover" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>FM</b></span>`;
-const thumbHTML = (r, m) => r.yt ? `<img class="thumb" src="${thumb(r.yt)}" alt="" loading="lazy" data-fallback="${m ? m.id : ''}">` : coverHTML(m, '48px');
+const thumbHTML = (r, m) => r.yt ? `<img class="thumb" src="${thumb(r.yt)}" alt="" loading="lazy" data-fallback="${m ? m.id : ''}">` : coverHTML(m, '38px');
 /* Genre add-ons (data/genres.json): extra soundtrack groups, added after V6's own or leading where V6 asks (End Credits → Enigma). */
 function mergeGenres(g) {
   LIB.fm.push(...g.fm);
@@ -120,7 +123,7 @@ function trackRows(ids, opts = {}) {
       <td class="c hide-s ${isDirect(r.status) ? 'ok' : ''}">${esc((r.status || '').split(/[;/]/)[0])}</td>
       <td class="c hide-s" data-wk="${id}">${plays(id, weekStart()) || '—'}</td>
       <td class="c hide-s">${mk.s != null ? fromSec(mk.s) + (mk.e != null ? '–' + fromSec(mk.e) : '') : '—'}</td>
-      <td>${mode && REF[id].kind === 'scene' && !mode.act ? `<button class="pinbtn" data-pin="${id}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin to rotation'}" title="${pinned ? 'Pinned' : 'Pin to rotation'}">${ICON.pin}</button>` : ''}</td></tr>`; }).join('')}
+      <td>${REF[id].kind === 'track' ? `<a class="pinbtn sp" href="${spotifyURL(r)}" target="_blank" rel="noopener" aria-label="Open ${esc(r.title)} in Spotify" title="Open in Spotify">${ICON.spotify}</a>` : ''}${mode && REF[id].kind === 'scene' && !mode.act ? `<button class="pinbtn" data-pin="${id}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin to rotation'}" title="${pinned ? 'Pinned' : 'Pin to rotation'}">${ICON.pin}</button>` : ''}</td></tr>`; }).join('')}
   </tbody></table>`;
 }
 function refreshRows() { document.querySelectorAll('.tracks tr.row').forEach(tr => { tr.classList.toggle('playing', tr.dataset.row === UI.cur); const w = $('[data-wk]', tr); if (w) w.textContent = plays(w.dataset.wk, weekStart()) || '—'; }); }
@@ -208,7 +211,8 @@ function renderRight() {
   const pinned = mode && (S.pins[mode.id] || []).includes(UI.cur);
   info.innerHTML = `<h3>${esc(r.title)}</h3><p class="scene">${esc(r.scene)}</p>
     <div class="row2">${mode && !mode.act && REF[UI.cur].kind === 'scene' ? `<button class="btn" data-pin="${UI.cur}" aria-pressed="${!!pinned}">${pinned ? 'Pinned' : 'Pin to rotation'}</button>` : ''}
-      <a class="btn" href="${ytWatch(r.yt, mk.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}">Open on YouTube</a></div>
+      <a class="btn" href="${ytWatch(r.yt, mk.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}">Open on YouTube</a>
+      ${REF[UI.cur].kind === 'track' ? `<a class="btn" href="${spotifyURL(r)}" target="_blank" rel="noopener">Open in Spotify</a>` : ''}</div>
     <div class="card"><h4>Plays</h4><div class="stats"><div><b>${ps.day}</b><span>Today</span></div><div><b>${ps.week}</b><span>Week</span></div><div><b>${ps.month}</b><span>Month</span></div><div><b>${ps.all}</b><span>All time</span></div></div>
       ${weekGrid(UI.cur)}<div class="streakline">${rs ? `${rs}-day streak on this cue` : 'No streak on this cue yet'}</div></div>
     <div class="card"><h4>Useful moment</h4><div class="marks">From <input aria-label="Start (m:ss)" data-mark="s" placeholder="0:00" value="${fromSec(mk.s)}"> to <input aria-label="End (m:ss)" data-mark="e" placeholder="1:30" value="${fromSec(mk.e)}">
@@ -227,13 +231,13 @@ function weekGrid(id) {
 function renderPlayer() {
   const cur = UI.cur && REF[UI.cur], m = cur?.mode || byId(UI.open) || currentMode();
   const pinned = cur && cur.mode && (S.pins[cur.mode.id] || []).includes(UI.cur);
-  $('#player').innerHTML = `<div class="np">${cur ? thumbHTML(cur.r, cur.mode) : coverHTML(m || { kind: 'rest', num: 'Zz' }, '48px')}
+  $('#player').innerHTML = `<div class="np">${cur ? thumbHTML(cur.r, cur.mode) : coverHTML(m || { kind: 'rest', num: 'Zz' }, '38px')}
       <button class="open" data-act="panel-open" data-cue="${cur ? UI.cur : ''}"><span class="t1">${cur ? esc(cur.r.title) : m ? esc(m.name) : 'Sleep'}</span><span class="t2">${cur ? esc(cur.r.scene) : m ? 'Press play for a cue' : 'Recovery'}</span></button>
       ${cur && cur.mode && cur.kind === 'scene' && !cur.mode.act ? `<button class="pinbtn" data-pin="${UI.cur}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'}">${ICON.pin}</button>` : ''}</div>
     <div class="ctrl"><div class="btns">
       <button class="ghosticon side" data-act="shuffle" aria-pressed="${UI.shuffle}" aria-label="Shuffle">${ICON.shuffle}</button>
       <button class="ghosticon" data-act="prev" aria-label="Previous cue">${ICON.prev}</button>
-      <button class="pp" data-act="toggle" aria-label="${YT.playing ? 'Pause' : 'Play'}">${YT.playing ? ICON.pause : ICON.play}</button>
+      <button class="pp" data-act="toggle" aria-label="${YTP.playing ? 'Pause' : 'Play'}">${YTP.playing ? ICON.pause : ICON.play}</button>
       <button class="ghosticon" data-act="next" aria-label="Next cue">${ICON.next}</button>
       <button class="ghosticon side" data-act="repeat" aria-pressed="${UI.repeat}" aria-label="Repeat the moment">${ICON.repeat}</button></div>
       <div class="bar"><span id="t0">0:00</span><span class="track"><span class="fill" id="fill"></span></span><span id="t1">${cur && S.marks[UI.cur]?.e != null ? fromSec(S.marks[UI.cur].e - (S.marks[UI.cur].s || 0)) : '0:00'}</span></div></div>
@@ -243,49 +247,49 @@ function renderPlayer() {
 }
 
 /* ---------- YouTube ---------- */
-const YT = { api: null, player: null, ready: false, playing: false, counted: false, failed: false, loading: false };
+const YTP = { api: null, player: null, ready: false, playing: false, counted: false, failed: false, loading: false };
 function loadYT() {
-  if (YT.api || YT.loading) return; YT.loading = true;
-  window.onYouTubeIframeAPIReady = () => { YT.api = window.YT; YT.loading = false; YT.failed = false; if (UI.cur) startCue(UI.cur, true); };
+  if (YTP.api || YTP.loading) return; YTP.loading = true;
+  window.onYouTubeIframeAPIReady = () => { YTP.api = window.YT; YTP.loading = false; YTP.failed = false; if (UI.cur) startCue(UI.cur, true); };
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
-  s.onerror = () => { YT.failed = true; YT.loading = false; showFallback(); };
+  s.onerror = () => { YTP.failed = true; YTP.loading = false; showFallback(); };
   document.head.appendChild(s);
   // Slow network: offer the YouTube link after 6 s. If the API still arrives, onYouTubeIframeAPIReady clears this.
-  setTimeout(() => { if (!YT.api) { YT.failed = true; showFallback(); } }, 6000);
+  setTimeout(() => { if (!YTP.api) { YTP.failed = true; showFallback(); } }, 6000);
 }
 function showFallback() {
-  if (!UI.cur || YT.api) return; const { r } = REF[UI.cur];
+  if (!UI.cur || YTP.api) return; const { r } = REF[UI.cur];
   $('#yt').hidden = true; const ph = $('#ph'); ph.hidden = false;
   ph.innerHTML = `<span>The preview can’t load here.<br><a href="${ytWatch(r.yt, S.marks[UI.cur]?.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}">Open this cue on YouTube</a></span>`;
 }
 function startCue(id, autoplay = true) {
-  UI.cur = id; YT.counted = false; const { r, mode } = REF[id];
+  UI.cur = id; YTP.counted = false; const { r, mode } = REF[id];
   if (mode && !UI.open) openBlock(mode.id, false);
   if (window.matchMedia('(max-width: 1099px)').matches) setRight(true);
   renderRight(); renderPlayer(); refreshRows();
   const mk = S.marks[id] || {};
-  if (!YT.api) { $('#ph').hidden = false; $('#ph').textContent = 'Loading preview…'; loadYT(); if (YT.failed) showFallback(); return; }
+  if (!YTP.api) { $('#ph').hidden = false; $('#ph').textContent = 'Loading preview…'; loadYT(); if (YTP.failed) showFallback(); return; }
   $('#ph').hidden = true; $('#yt').hidden = false;
   const opts = { videoId: r.yt, startSeconds: mk.s || 0, ...(mk.e ? { endSeconds: mk.e } : {}) };
-  if (YT.player && YT.ready) { autoplay ? YT.player.loadVideoById(opts) : YT.player.cueVideoById(opts); return; }
-  YT.player = new YT.api.Player('yt', { videoId: r.yt, playerVars: { autoplay: autoplay ? 1 : 0, rel: 0, playsinline: 1, modestbranding: 1, start: mk.s || 0, ...(mk.e ? { end: mk.e } : {}) },
-    events: { onReady: () => { YT.ready = true; }, onStateChange: onState, onError: () => toast('This video can’t play here. Try Open on YouTube.') } });
+  if (YTP.player && YTP.ready) { autoplay ? YTP.player.loadVideoById(opts) : YTP.player.cueVideoById(opts); return; }
+  YTP.player = new YTP.api.Player('yt', { videoId: r.yt, playerVars: { autoplay: autoplay ? 1 : 0, rel: 0, playsinline: 1, modestbranding: 1, start: mk.s || 0, ...(mk.e ? { end: mk.e } : {}) },
+    events: { onReady: () => { YTP.ready = true; }, onStateChange: onState, onError: () => toast('This video can’t play here. Try Open on YouTube.') } });
 }
 function onState(e) {
-  const S_ = YT.api.PlayerState;
-  YT.playing = e.data === S_.PLAYING; renderPlayerButton();
-  if (e.data === S_.PLAYING && !YT.counted) { YT.counted = true; addPlay(UI.cur); }
+  const S_ = YTP.api.PlayerState;
+  YTP.playing = e.data === S_.PLAYING; renderPlayerButton();
+  if (e.data === S_.PLAYING && !YTP.counted) { YTP.counted = true; addPlay(UI.cur); }
   if (e.data === S_.ENDED) {
-    YT.counted = false; // pressing play again after the end is a new play
+    YTP.counted = false; // pressing play again after the end is a new play
     const mk = S.marks[UI.cur] || {};
-    if (UI.repeat) { YT.counted = false; YT.player.seekTo(mk.s || 0, true); YT.player.playVideo(); return; }
+    if (UI.repeat) { YTP.counted = false; YTP.player.seekTo(mk.s || 0, true); YTP.player.playVideo(); return; }
     const m = REF[UI.cur].mode; if (m) toast('Now: ' + (S.ifthen[m.id] || m.ifthen));
   }
 }
-function renderPlayerButton() { const b = $('.pp'); if (b) { b.innerHTML = YT.playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', YT.playing ? 'Pause' : 'Play'); } }
+function renderPlayerButton() { const b = $('.pp'); if (b) { b.innerHTML = YTP.playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', YTP.playing ? 'Pause' : 'Play'); } }
 setInterval(() => {
-  if (!YT.player || !YT.ready || !UI.cur || typeof YT.player.getCurrentTime !== 'function') return;
-  const mk = S.marks[UI.cur] || {}, t = YT.player.getCurrentTime() || 0, dur = YT.player.getDuration() || 0;
+  if (!YTP.player || !YTP.ready || !UI.cur || typeof YTP.player.getCurrentTime !== 'function') return;
+  const mk = S.marks[UI.cur] || {}, t = YTP.player.getCurrentTime() || 0, dur = YTP.player.getDuration() || 0;
   const s = mk.s || 0, e = mk.e || dur, len = Math.max(1, e - s);
   const f = $('#fill'); if (f) f.style.width = Math.min(100, Math.max(0, (t - s) / len * 100)) + '%';
   const a = $('#t0'), b = $('#t1'); if (a) a.textContent = fromSec(Math.max(0, t - s)); if (b && e) b.textContent = fromSec(len);
@@ -366,12 +370,12 @@ function renderShared(p) {
   const cue = c => `<li>${c[2] ? `<img class="thumb" src="${thumb(c[2])}" alt="" data-fallback="">` : ''}<span><span class="n">${esc(c[0])}</span><span class="sub">${esc(c[1])}</span></span>${c[2] ? `<a class="btn" style="margin-left:auto" href="${ytWatch(c[2], c[3])}" target="_blank" rel="noopener">Watch</a>` : ''}</li>`;
   let h = '';
   if (p.t === 'block') { const m = byId(p.m); if (!m) throw new Error('unknown block');
-    h = `<div style="display:flex;gap:18px;align-items:flex-end">${coverHTML(m, '120px')}<div><div class="kick mono">Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(m.start)}</div><h1>${esc(m.name)}</h1><p class="muted" style="margin:0">${esc(m.state)}</p></div></div>
+    h = `<div style="display:flex;gap:18px;align-items:flex-end">${coverHTML(m, '96px')}<div><div class="kick mono">Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(m.start)}</div><h1>${esc(m.name)}</h1><p class="muted" style="margin:0">${esc(m.state)}</p></div></div>
       <div class="ifthen" style="margin:22px 0"><div>${esc(p.f)}</div></div><ul class="tt">${(p.c || []).map(cue).join('')}</ul>`;
   } else { const v = Object.values(p.b || {});
     h = `<div class="mono muted">${esc(new Date(p.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${p.s}-day streak</h1>
       <div class="chips"><span class="chip">Done ${v.filter(x => x === 'done').length}</span><span class="chip">Minimum ${v.filter(x => x === 'min').length}</span><span class="chip">Rested ${v.filter(x => x === 'rest').length}</span><span class="chip">${p.p} cues played</span></div>
-      <ul class="tt" style="margin-top:18px">${LIB.modes.filter(m => !m.anytime).map(m => { const s = p.b[m.id]; return `<li>${coverHTML(m, '44px')}<span><span class="n">${esc(m.name)}</span><span class="sub">${fmt(m.start)}</span></span><span class="st ${s || ''}" style="margin-left:auto">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></li>`; }).join('')}</ul>
+      <ul class="tt" style="margin-top:18px">${LIB.modes.filter(m => !m.anytime).map(m => { const s = p.b[m.id]; return `<li>${coverHTML(m, '35px')}<span><span class="n">${esc(m.name)}</span><span class="sub">${fmt(m.start)}</span></span><span class="st ${s || ''}" style="margin-left:auto">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></li>`; }).join('')}</ul>
       ${(p.c || []).length ? `<h2 class="sect" style="margin:24px 0 8px">Most played cues</h2><ul class="tt">${p.c.map(cue).join('')}</ul>` : ''}`; }
   box.innerHTML = `<div class="shared">${h}<p style="margin-top:28px"><a class="btn" href="${location.pathname}">Open my own call sheet</a></p></div>`;
 }
@@ -390,9 +394,9 @@ function openSettings() {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target;
-  const yl = t.closest('[data-ytlink]'); if (yl && (!YT.api || YT.failed)) addPlay(yl.dataset.ytlink);
+  const yl = t.closest('[data-ytlink]'); if (yl && (!YTP.api || YTP.failed)) addPlay(yl.dataset.ytlink);
   const op = t.closest('[data-go]'); if (op) { openBlock(op.dataset.go); return; }
-  const pl = t.closest('[data-play]'); if (pl) { const id = pl.dataset.play; if (UI.cur === id && YT.player && YT.ready) { YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); } else startCue(id); return; }
+  const pl = t.closest('[data-play]'); if (pl) { const id = pl.dataset.play; if (UI.cur === id && YTP.player && YTP.ready) { YTP.playing ? YTP.player.pauseVideo() : YTP.player.playVideo(); } else startCue(id); return; }
   const pn = t.closest('[data-pin]'); if (pn) { const id = pn.dataset.pin, mid = REF[id].mode.id, l = (S.pins[mid] ||= []);
     if (l.includes(id)) S.pins[mid] = l.filter(x => x !== id); else { if (l.length >= MAX_PINS) { toast('Two pins per block. Unpin one first.'); return; } l.push(id); }
     save(); toast(S.pins[mid].includes(id) ? 'Pinned to rotation' : 'Unpinned'); renderMid(); renderRight(); renderPlayer(); return; }
@@ -414,12 +418,12 @@ document.addEventListener('click', e => {
     case 'panel-open': setRight(true); renderPlayer(); break;
     case 'play-block': { const m = byId(UI.open), q = queueFor(m); if (q.length) startCue(q[0]); break; }
     case 'shuffle-block': { const q = queueFor(byId(UI.open)); if (q.length) startCue(q[Math.floor(Math.random() * q.length)]); break; }
-    case 'toggle': if (!UI.cur) { const m = byId(UI.open) || currentMode(); const q = m ? queueFor(m) : []; if (q.length) startCue(q[0]); } else if (YT.player && YT.ready) { YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); } else startCue(UI.cur); break;
+    case 'toggle': if (!UI.cur) { const m = byId(UI.open) || currentMode(); const q = m ? queueFor(m) : []; if (q.length) startCue(q[0]); } else if (YTP.player && YTP.ready) { YTP.playing ? YTP.player.pauseVideo() : YTP.player.playVideo(); } else startCue(UI.cur); break;
     case 'next': step(1); break;
     case 'prev': step(-1); break;
     case 'shuffle': UI.shuffle = !UI.shuffle; a.setAttribute('aria-pressed', UI.shuffle); toast(UI.shuffle ? 'Shuffle on' : 'Shuffle off'); break;
     case 'repeat': UI.repeat = !UI.repeat; a.setAttribute('aria-pressed', UI.repeat); toast(UI.repeat ? 'Repeating the moment' : 'Repeat off'); break;
-    case 'mark-now': if (YT.player && YT.ready) { const s = Math.floor(YT.player.getCurrentTime()); (S.marks[UI.cur] ||= {}).s = s; save(); renderRight(); toast('Start set to ' + fromSec(s)); } else toast('Play the cue first'); break;
+    case 'mark-now': if (YTP.player && YTP.ready) { const s = Math.floor(YTP.player.getCurrentTime()); (S.marks[UI.cur] ||= {}).s = s; save(); renderRight(); toast('Start set to ' + fromSec(s)); } else toast('Play the cue first'); break;
     case 'copy-link': { const i = $('#share-url'); i.select(); (navigator.clipboard?.writeText(i.value) || Promise.reject()).then(() => toast('Link copied')).catch(() => toast('Select the link and copy it')); break; }
     case 'card-save': $('#card').toBlob(b => { const u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = 'superstar-patterns-' + dayKey() + '.png'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1500); }); break;
     case 'card-share': $('#card').toBlob(async b => { const f = new File([b], 'superstar-patterns-' + dayKey() + '.png', { type: 'image/png' });
@@ -444,9 +448,9 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && UI.view !== 'block' && !$('#dlg').open) { UI.view = 'block'; UI.q = ''; $('#q').value = ''; renderMid(); }
-  if (e.key === ' ' && !e.target.closest('input,textarea,[contenteditable],button,a') && UI.cur && YT.player && YT.ready) { e.preventDefault(); YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); }
+  if (e.key === ' ' && !e.target.closest('input,textarea,[contenteditable],button,a') && UI.cur && YTP.player && YTP.ready) { e.preventDefault(); YTP.playing ? YTP.player.pauseVideo() : YTP.player.playVideo(); }
 });
-document.addEventListener('error', e => { const im = e.target; if (im.tagName === 'IMG' && im.dataset.fallback !== undefined && !im.dataset.failed) { im.dataset.failed = 1; const m = byId(im.dataset.fallback); im.outerHTML = coverHTML(m, '48px'); } }, true);
+document.addEventListener('error', e => { const im = e.target; if (im.tagName === 'IMG' && im.dataset.fallback !== undefined && !im.dataset.failed) { im.dataset.failed = 1; const m = byId(im.dataset.fallback); im.outerHTML = coverHTML(m, '38px'); } }, true);
 document.addEventListener('focusout', e => { if (e.target.id === 'q' && !e.target.value) $('.search').classList.remove('show'); });
 window.addEventListener('popstate', () => { const id = location.hash.slice(1); if (id && byId(id)) openBlock(id, false); else goHome(false); });
 

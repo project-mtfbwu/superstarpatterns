@@ -11,6 +11,7 @@ const AT_2_05 = new Date(2026, 11, 21, 14, 5, 0);
 // (Player, loadVideoById, cueVideoById, playVideo, pauseVideo, seekTo, getCurrentTime, getDuration)
 // and fires onStateChange with PLAYING / PAUSED / ENDED like the real player.
 const FAKE_YT = `
+var YT;
 (function () {
   var PS = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
   function Player(id, opts) {
@@ -30,7 +31,8 @@ const FAKE_YT = `
   Player.prototype.seekTo = function (s) { this.t = s; };
   Player.prototype.getCurrentTime = function () { return this.t; };
   Player.prototype.getDuration = function () { return 120; };
-  window.YT = { Player: Player, PlayerState: PS };
+  // Like the real iframe_api, declare a global var YT: the app must not declare its own YT.
+  var YT = { Player: Player, PlayerState: PS }; window.YT = YT;
   if (window.onYouTubeIframeAPIReady) window.onYouTubeIframeAPIReady();
 })();
 `;
