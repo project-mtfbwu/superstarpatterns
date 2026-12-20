@@ -33,4 +33,4 @@ Read first: `README.md` (what it does), `docs/PLAN.md` (v1 checks and the v2 pla
 
 ## Checks
 
-Serve with `python3 -m http.server 8000`. There is no test suite yet; v1 was checked by a Playwright click-through at 1440 px and 390 px (see `docs/PLAN.md`). Add `tests/` with Playwright before larger changes.
+Serve with `python3 -m http.server 8000`. Run `npm install` once, then `npm test`: `tests/v1.spec.js` covers the eight checks in `docs/PLAN.md` at 1440 px and 390 px, offline. Fonts and thumbnails are blocked and the YouTube IFrame API is replaced by a fake in `tests/helpers.js`, so real playback still needs a check on the live site. Add a test with every fix.

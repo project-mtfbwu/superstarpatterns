@@ -1,0 +1,262 @@
+// The eight v1 acceptance checks from docs/PLAN.md, at 1440 px and 390 px.
+// Every test also fails on any uncaught page error.
+const { test } = require('@playwright/test');
+const { openApp, state, isPhone, box, expect } = require('./helpers');
+
+let errors;
+test.afterEach(() => expect(errors, 'page errors').toEqual([]));
+
+const mid = page => page.locator('#mid');
+const chip = (page, text) => page.locator('#left .chips .chip', { hasText: text });
+const rowIds = page => page.locator('#mid .tbl').first().locator('tr.row').evaluateAll(rs => rs.map(r => r.dataset.row));
+
+// On a phone the now-playing panel slides over the block; close it to reach the playlist again.
+async function closePanelOnPhone(page) {
+  if (!isPhone(page)) return;
+  await page.locator('#right [data-act="panel"]').click();
+  await expect(page.locator('#right')).not.toBeInViewport();
+}
+
+async function openSales(page) {
+  await page.locator('#left .nowcard').click();
+  await expect(page.locator('#app')).toHaveAttribute('data-open', 'true');
+  await expect(mid(page).locator('h1')).toHaveText('Sales Awakening');
+}
+
+test('1. at 2:05 PM the timetable is centred with a Now card for 08 Sales Awakening, 115 min left', async ({ page }) => {
+  errors = await openApp(page);
+  await expect(page.locator('#app')).toHaveAttribute('data-open', 'false');
+  const now = page.locator('#left .nowcard');
+  await expect(now).toContainText('Sales Awakening');
+  await expect(now).toContainText('Now · 115 min left');
+  await expect(page.locator('#left .tt li.now')).toContainText('Sales Awakening');
+  await expect(page.locator('#left .tt').first().locator('li')).toHaveCount(15); // 14 scheduled blocks + Sleep
+  const l = await box(page.locator('#left')), vw = page.viewportSize().width;
+  expect(Math.abs(l.x + l.width / 2 - vw / 2)).toBeLessThanOrEqual(2);
+});
+
+test('2. opening a block shows the player layout; on a phone the block fills the screen', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  const vw = page.viewportSize().width, vh = page.viewportSize().height;
+  const [l, m, p] = await Promise.all(['#left', '#mid', '#player'].map(s => box(page.locator(s))));
+  expect(p.y + p.height).toBeLessThanOrEqual(vh + 1);
+  expect(p.y).toBeGreaterThan(m.y + m.height - 1);
+  if (!isPhone(page)) {
+    const r = await box(page.locator('#right'));
+    expect(l.x).toBeLessThan(m.x);
+    expect(m.x + m.width).toBeLessThanOrEqual(r.x);
+    expect(r.x + r.width).toBeLessThanOrEqual(vw);
+    await expect(page.locator('#right')).toBeInViewport();
+  } else {
+    await expect(page.locator('#left')).toBeHidden();
+    expect(m.width).toBeGreaterThan(vw - 20);
+    const back = mid(page).locator('.btn.back');
+    await expect(back).toBeVisible();
+    await expect(back).toHaveText(/Today/);
+    // The now-playing panel waits off screen and slides over when a cue starts.
+    await expect(page.locator('#right')).not.toBeInViewport();
+    await mid(page).locator('[data-play]').first().click();
+    await expect(page.locator('#right')).toBeInViewport();
+    await page.locator('#right [data-act="panel"]').click();
+    await expect(page.locator('#right')).not.toBeInViewport();
+    await back.click();
+    await expect(page.locator('#app')).toHaveAttribute('data-open', 'false');
+    await expect(page.locator('#left')).toBeVisible();
+  }
+});
+
+test('3. Done / Minimum / Rested log once, update streak and counts, and clear on a second tap', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  const seg = mid(page).locator('.seg');
+  await expect(chip(page, 'streak')).toHaveText('0-day streak');
+
+  await seg.getByRole('button', { name: 'Done' }).click();
+  await expect(seg.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(page, 'Done')).toHaveText('Done 1');
+  await expect(chip(page, 'streak')).toHaveText('1-day streak');
+  expect((await state(page)).days['2026-12-21'].blocks).toEqual({ m08: 'done' });
+
+  await seg.getByRole('button', { name: 'Minimum' }).click();
+  await expect(chip(page, 'Done')).toHaveText('Done 0');
+  await expect(chip(page, 'Minimum')).toHaveText('Minimum 1');
+  await seg.getByRole('button', { name: 'Rested' }).click();
+  await expect(chip(page, 'Minimum')).toHaveText('Minimum 0');
+  await expect(chip(page, 'Rested')).toHaveText('Rested 1');
+  expect((await state(page)).days['2026-12-21'].blocks).toEqual({ m08: 'rest' });
+
+  await seg.getByRole('button', { name: 'Rested' }).click();
+  await expect(chip(page, 'Rested')).toHaveText('Rested 0');
+  await expect(chip(page, 'streak')).toHaveText('0-day streak');
+  expect((await state(page)).days['2026-12-21'].blocks).toEqual({});
+});
+
+test('4. pins cap at 2 per block and lead the playlist and the player queue', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  const before = await rowIds(page);
+  const [a, b, c] = [before[4], before[7], before[9]];
+  for (const id of [a, b]) await mid(page).locator(`[data-pin="${id}"]`).click();
+  await expect(page.locator('#toast')).toHaveText('Pinned to rotation');
+  await mid(page).locator(`[data-pin="${c}"]`).click();
+  await expect(page.locator('#toast')).toHaveText('Two pins per block. Unpin one first.');
+  expect((await state(page)).pins.m08).toEqual([a, b]);
+  expect((await rowIds(page)).slice(0, 2)).toEqual([a, b]);
+  await expect(mid(page).locator('.meta')).toContainText('2 pinned');
+
+  await mid(page).locator('[data-act="play-block"]').click();
+  await expect(page.locator('#player .np .open')).toHaveAttribute('data-cue', a);
+  await page.locator('#player [data-act="next"]').click();
+  await expect(page.locator('#player .np .open')).toHaveAttribute('data-cue', b);
+
+  await closePanelOnPhone(page);
+  await mid(page).locator(`[data-pin="${a}"]`).click();
+  await expect(page.locator('#toast')).toHaveText('Unpinned');
+  expect((await state(page)).pins.m08).toEqual([b]);
+});
+
+test('5a. a play counts once on the PLAYING event and shows by day, week, month and all time', async ({ page }) => {
+  // Seed an earlier play this month (Monday 14 December, last week) to separate week from month.
+  errors = await openApp(page, { storage: { pins: {}, marks: {}, ifthen: {}, times: {}, days: { '2026-12-14': { blocks: {}, cues: [], plays: { '08.01': 2 } } } } });
+  await openSales(page);
+  const stats = page.locator('#right .stats');
+  await mid(page).locator('[data-play="08.01"]').click();
+  await expect(page.locator('#yt.fake-yt')).toHaveAttribute('data-video', 'DeztSCCX6VY');
+  await expect(stats).toContainText('1Today');
+  await expect(stats).toContainText('1Week');
+  await expect(stats).toContainText('3Month');
+  await expect(stats).toContainText('3All time');
+
+  // Pause and resume the same play: still one.
+  await closePanelOnPhone(page);
+  await mid(page).locator('[data-play="08.01"]').click();
+  await expect(page.locator('#player .pp')).toHaveAttribute('aria-label', 'Play');
+  await mid(page).locator('[data-play="08.01"]').click();
+  await expect(page.locator('#player .pp')).toHaveAttribute('aria-label', 'Pause');
+  expect((await state(page)).days['2026-12-21'].plays).toEqual({ '08.01': 1 });
+
+  // When a cue ends, the app reminds the action and does not start the next cue.
+  await page.evaluate(() => window.__ytPlayer.end());
+  await expect(page.locator('#toast')).toContainText('Now: ');
+  await expect(page.locator('#player .np .open')).toHaveAttribute('data-cue', '08.01');
+
+  // Next and back again is a new play.
+  await page.locator('#player [data-act="next"]').click();
+  await page.locator('#player [data-act="prev"]').click();
+  await expect(stats).toContainText('2Today');
+  await expect(page.locator('#left .chips')).toContainText('3 plays today');
+  await expect(page.locator('#right .week i.on')).toHaveCount(1);
+});
+
+test('5b. when the preview cannot load, Open on YouTube counts the play', async ({ page }) => {
+  errors = await openApp(page, { youtube: 'blocked' });
+  await openSales(page);
+  await mid(page).locator('[data-play="08.01"]').click();
+  const link = page.locator('#ph a[data-ytlink]');
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://www.youtube.com/watch?v=DeztSCCX6VY');
+  const popup = page.waitForEvent('popup');
+  await link.click();
+  await (await popup).close();
+  await expect(page.locator('#right .stats')).toContainText('1Today');
+  expect((await state(page)).days['2026-12-21'].plays).toEqual({ '08.01': 1 });
+});
+
+test('6. search finds cues across blocks and songs; Escape returns to the block', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  if (isPhone(page)) await page.locator('.searchbtn').click();
+  await page.locator('#q').fill('rocky');
+  await expect(mid(page).locator('h1')).toHaveText('“rocky”');
+  await expect(mid(page).locator('.hero .meta')).toHaveText('35 scenes · 14 songs') // 34 in timetable blocks + 1 Activate add-on;
+  const ids = await mid(page).locator('tr.row').evaluateAll(rs => rs.map(r => r.dataset.row));
+  expect(new Set(ids.filter(id => /^\d\d\./.test(id)).map(id => id.slice(0, 2))).size).toBeGreaterThan(1);
+  expect(ids.some(id => id.startsWith('FM'))).toBe(true);
+  await page.locator('#q').press('Escape');
+  await expect(mid(page).locator('h1')).toHaveText('Sales Awakening');
+  await expect(page.locator('#q')).toHaveValue('');
+});
+
+test('7. Share draws the day card in two styles and the link opens a read-only snapshot', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  await mid(page).getByRole('button', { name: 'Done' }).click();
+  await page.locator('.topnav [data-act="share"]').click();
+  const card = page.locator('#card');
+  await expect(card).toBeVisible();
+  const corner = () => card.evaluate(c => Array.from(c.getContext('2d').getImageData(20, 20, 1, 1).data.slice(0, 3)));
+  await expect.poll(corner).toEqual([255, 255, 255]);
+  await page.locator('[data-style="hi"]').click();
+  await expect.poll(corner).toEqual([255, 229, 90]); // #FFE55A
+  const dl = page.waitForEvent('download');
+  await page.locator('[data-act="card-save"]').click();
+  expect((await dl).suggestedFilename()).toBe('superstar-patterns-2026-12-21.png');
+
+  const url = await page.locator('#share-url').inputValue();
+  expect(url).toContain('?s=');
+  await page.goto(url);
+  await expect(page.locator('#shared')).toBeVisible();
+  await expect(page.locator('#app')).toBeHidden();
+  await expect(page.locator('#shared h1')).toHaveText('1-day streak');
+  await expect(page.locator('#shared .chips')).toContainText('Done 1');
+
+  // A block link carries the action and cues, read-only.
+  await page.goto('/#m08');
+  await mid(page).locator('[data-act="share-block"]').click();
+  const burl = await page.locator('#share-url').inputValue();
+  await page.goto(burl);
+  await expect(page.locator('#shared h1')).toHaveText('Sales Awakening');
+  await expect(page.locator('#shared .tt li')).toHaveCount(3);
+  await expect(page.locator('#shared [data-out], #shared [contenteditable]')).toHaveCount(0);
+});
+
+test('8. Settings saves start times, restores V6 times, backs up and restores', async ({ page }) => {
+  errors = await openApp(page);
+  await page.locator('[data-act="settings"]').click();
+  const t = page.locator('#t-m08');
+  await expect(t).toHaveValue('13:30');
+  await t.fill('13:45');
+  await t.dispatchEvent('change');
+  await expect.poll(async () => (await state(page)).times).toEqual({ m08: 825 });
+  await expect(page.locator('#left .tt li', { hasText: 'Sales Awakening' })).toContainText('1:45 PM');
+
+  await page.locator('[data-act="reset-times"]').click();
+  await expect(page.locator('#t-m08')).toHaveValue('13:30');
+  expect((await state(page)).times).toEqual({});
+
+  const dl = page.waitForEvent('download');
+  await page.locator('[data-act="export"]').click();
+  const file = await (await dl).path();
+  const backup = JSON.parse(require('fs').readFileSync(file, 'utf8'));
+  expect(Object.keys(backup).sort()).toEqual(['days', 'ifthen', 'marks', 'pins', 'times']);
+
+  backup.ifthen.m08 = 'If it is 1:30, I call three leads.';
+  backup.days['2026-12-21'] = { blocks: { m08: 'min' }, cues: [], plays: {} };
+  await page.locator('input[data-act="import"]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) });
+  await expect(page.locator('#toast')).toHaveText('Backup restored');
+  await expect(page.locator('#left .nowcard')).toContainText('If it is 1:30, I call three leads.');
+  await expect(chip(page, 'Minimum')).toHaveText('Minimum 1');
+
+  await page.locator('input[data-act="import"]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
+  await expect(page.locator('#toast')).toHaveText('That file isn’t a Superstar Patterns backup');
+});
+
+test('5c. a YouTube API that arrives after the 6 s fallback still counts each play once', async ({ page }) => {
+  test.slow();
+  errors = await openApp(page);
+  // Hold the IFrame API back for 7 s, past the app's 6 s fallback.
+  await page.unroute(/youtube\.com\/iframe_api/);
+  const { FAKE_YT } = require('./helpers');
+  await page.route(/youtube\.com\/iframe_api/, async r => { await new Promise(res => setTimeout(res, 7000)); await r.fulfill({ contentType: 'text/javascript', body: FAKE_YT }); });
+  await openSales(page);
+  await mid(page).locator('[data-play="08.01"]').click();
+  await expect(page.locator('#ph a[data-ytlink]')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('#yt.fake-yt')).toBeAttached({ timeout: 8000 });
+  await expect(page.locator('#right .stats')).toContainText('1Today');
+  // The preview works now, so the YouTube link must not add a second play.
+  const popup = page.waitForEvent('popup');
+  await page.locator('#rp-info a[data-ytlink]').click();
+  await (await popup).close();
+  expect((await state(page)).days['2026-12-21'].plays).toEqual({ '08.01': 1 });
+});

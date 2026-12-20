@@ -218,7 +218,7 @@ function renderPlayer() {
   const cur = UI.cur && REF[UI.cur], m = cur?.mode || byId(UI.open) || currentMode();
   const pinned = cur && cur.mode && (S.pins[cur.mode.id] || []).includes(UI.cur);
   $('#player').innerHTML = `<div class="np">${cur ? thumbHTML(cur.r, cur.mode) : coverHTML(m || { kind: 'rest', num: 'Zz' }, '48px')}
-      <button class="open" data-act="panel-open"><span class="t1">${cur ? esc(cur.r.title) : m ? esc(m.name) : 'Sleep'}</span><span class="t2">${cur ? esc(cur.r.scene) : m ? 'Press play for a cue' : 'Recovery'}</span></button>
+      <button class="open" data-act="panel-open" data-cue="${cur ? UI.cur : ''}"><span class="t1">${cur ? esc(cur.r.title) : m ? esc(m.name) : 'Sleep'}</span><span class="t2">${cur ? esc(cur.r.scene) : m ? 'Press play for a cue' : 'Recovery'}</span></button>
       ${cur && cur.mode && cur.kind === 'scene' && !cur.mode.act ? `<button class="pinbtn" data-pin="${UI.cur}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'}">${ICON.pin}</button>` : ''}</div>
     <div class="ctrl"><div class="btns">
       <button class="ghosticon side" data-act="shuffle" aria-pressed="${UI.shuffle}" aria-label="Shuffle">${ICON.shuffle}</button>
@@ -236,10 +236,11 @@ function renderPlayer() {
 const YT = { api: null, player: null, ready: false, playing: false, counted: false, failed: false, loading: false };
 function loadYT() {
   if (YT.api || YT.loading) return; YT.loading = true;
-  window.onYouTubeIframeAPIReady = () => { YT.api = window.YT; YT.loading = false; if (UI.cur) startCue(UI.cur, true); };
+  window.onYouTubeIframeAPIReady = () => { YT.api = window.YT; YT.loading = false; YT.failed = false; if (UI.cur) startCue(UI.cur, true); };
   const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
   s.onerror = () => { YT.failed = true; YT.loading = false; showFallback(); };
   document.head.appendChild(s);
+  // Slow network: offer the YouTube link after 6 s. If the API still arrives, onYouTubeIframeAPIReady clears this.
   setTimeout(() => { if (!YT.api) { YT.failed = true; showFallback(); } }, 6000);
 }
 function showFallback() {

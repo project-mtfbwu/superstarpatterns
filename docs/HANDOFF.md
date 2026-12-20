@@ -14,6 +14,8 @@
 3. Share: Save picture downloads a PNG, Share picture opens the share sheet on iPhone, and the link opens the read-only snapshot.
 4. Fix anything found. Add `tests/` with Playwright covering the checks in `docs/PLAN.md`.
 
+**Status (20 Dec 2026):** `tests/v1.spec.js` covers checks 1–8 at 1440 px and 390 px and passes (20 tests). Fixed: a YouTube API that loads after the 6 s fallback no longer counts a play twice when Open on YouTube is also tapped (test 5c); the service worker no longer caches every share link or error responses. Still to check by hand on the live site, because the test machine can't reach YouTube or github.io: real playback, the ENDED event at an end mark, the progress bar, Set start here, and the iPhone share sheet.
+
 ## Step 2: v2, the Call sheet inside seouk26
 
 Work in `project-mtfbwu/seouk26`, following its loop: write `docs/plan/phase-N.md` with numbered acceptance checks, pure logic in `src/lib/*` with Vitest tests, UI in `src/components/*`, then `tsc -b`, `npm test`, `npm run test:features`, `npm run test:a11y`, screenshot review, `wrangler deploy`, smoke test.

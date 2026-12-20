@@ -38,13 +38,20 @@ It's a static site with no build step.
 python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
+Checks (Playwright, offline, 1440 px and 390 px):
+
+```bash
+npm install
+npm test
+```
+
 **GitHub Pages:** Settings → Pages → Deploy from a branch → pick this branch, folder `/ (root)`. The site will be at `https://project-mtfbwu.github.io/superstarpatterns/`. On iPhone, open it in Safari → Share → Add to Home Screen.
 
 ## Data
 
 - `data/library.json` is generated from `2026-12-20_Future_Self_OS_Aura_Library_V6_WORKING.md` (R2 `brainstorm/personal-protocols/`). It holds 16 modes, 258 scene refs and 8 Future Self FM groups with 121 tracks, plus each mode's start time, "what I do", Dharma note and default if-then line.
 - `data/activate.json` comes from the V6.2 add-ons (negatives, audacity, presenting) and the Gita/Vishnu/Superstar governing layer.
-- Your pins, marks, if-then edits, logs and End Credits are stored in `localStorage` on each device. Use **Wrap → Your data → Download backup** to move them.
+- Your pins, marks, if-then edits, logs and End Credits are stored in `localStorage` on each device. Use **Settings → Your data → Download backup** to move them.
 
 ## Roadmap
 
