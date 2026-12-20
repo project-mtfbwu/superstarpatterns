@@ -178,15 +178,16 @@ function drawWord(x, W, H, main, s, P) {
   x.font = `500 26px ${MONO}`; const pill = '↗ I am already him', pw = x.measureText(pill).width + 44; x.fillStyle = '#F6F6F6'; rr(x, 60, H - 70, pw, 56, 18); x.fill(); x.fillStyle = INK; x.fillText(pill, 82, H - 33);
 }
 function drawMinimalS(x, W, H, img, s) {
-  const ink = INK, o = s.o, story = W / H < 0.6, sq = W === H;
-  x.fillStyle = '#F3F3F3'; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#6B6E76'; x.font = `500 26px ${MONO}`; const top = story ? 230 : 90;
+  const ink = INK, o = s.o, story = W / H < 0.6, sq = W === H, pic = img || null;
+  // the picture behind the stack (a cue still, your photo or clip), or plain grey
+  if (pic) media(x, pic, 0, 0, W, H, 0); else { x.fillStyle = '#F3F3F3'; x.fillRect(0, 0, W, H); }
+  shadowText(x, !!pic); x.fillStyle = pic ? 'rgba(255,255,255,.92)' : '#6B6E76'; x.font = `500 26px ${MONO}`; const top = story ? 230 : 90;
   x.fillText(logicalToday().toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase(), 70, top);
   const mid = 'MY DAY IN MODES'; x.fillText(mid, (W - x.measureText(mid).width) / 2, top);
-  const r = 'FUTURE SELF OS'; x.fillText(r, W - 70 - x.measureText(r).width, top);
+  const r = 'FUTURE SELF OS'; x.fillText(r, W - 70 - x.measureText(r).width, top); shadowText(x, false);
   const cards = o.logged.slice(-5), cw = 560, ch = 330, cx = W / 2, cy = story ? 700 : sq ? 380 : 500, status = { done: 'DONE', min: 'MINIMUM', rest: 'RESTED' };
-  if (!cards.length) { x.strokeStyle = '#C9CBD0'; x.setLineDash([14, 10]); x.lineWidth = 3; rr(x, cx - cw / 2, cy - ch / 2, cw, ch, 22); x.stroke(); x.setLineDash([]);
-    x.fillStyle = '#6B6E76'; x.font = `500 34px ${SERIF}`; const t = 'Your first block goes here'; x.fillText(t, cx - x.measureText(t).width / 2, cy + 10); }
+  if (!cards.length) { x.strokeStyle = pic ? '#fff' : '#C9CBD0'; x.setLineDash([14, 10]); x.lineWidth = 3; rr(x, cx - cw / 2, cy - ch / 2, cw, ch, 22); x.stroke(); x.setLineDash([]);
+    x.fillStyle = pic ? '#fff' : '#6B6E76'; x.font = `500 34px ${SERIF}`; const t = 'Your first block goes here'; x.fillText(t, cx - x.measureText(t).width / 2, cy + 10); }
   cards.forEach((c, i) => { const k = cards.length - 1 - i;
     x.save(); x.translate(cx + (k % 2 ? -1 : 1) * k * 26, cy - k * 34); x.rotate((k % 2 ? -1 : 1) * k * 0.045);
     x.shadowColor = 'rgba(21,23,28,.16)'; x.shadowBlur = 40; x.shadowOffsetY = 14; x.fillStyle = '#FFFFFF'; rr(x, -cw / 2, -ch / 2, cw, ch, 22); x.fill(); x.shadowColor = 'transparent';
@@ -197,6 +198,7 @@ function drawMinimalS(x, W, H, img, s) {
     x.font = `500 24px ${MONO}`; x.fillStyle = '#6B6E76'; x.fillText(fmt(startOf(c.m)), -cw / 2 + 204, -ch / 2 + 200);
     x.fillStyle = ink; x.font = `700 26px ${MONO}`; x.fillText(status[c.s], -cw / 2 + 28, ch / 2 - 34); x.restore(); });
   const sheetTop = H - (sq ? 420 : 540);
+  if (pic) { x.fillStyle = 'rgba(255,255,255,.94)'; rr(x, 36, sheetTop - 40, W - 72, H - sheetTop + 4, 28); x.fill(); }
   x.fillStyle = ink; x.font = `700 ${sq ? 120 : 150}px ${SERIF}`; x.fillText(`${o.logged.length}/${o.total}`, 70, sheetTop + (sq ? 90 : 110));
   x.font = `500 34px ${SERIF}`; x.fillText('blocks, my way', 80, sheetTop + (sq ? 140 : 160));
   x.font = `500 30px ${MONO}`; const hl = `${o.helped.length} cue${o.helped.length === 1 ? '' : 's'} helped me start`; x.fillText(hl, W - 70 - x.measureText(hl).width, sheetTop + (sq ? 90 : 110));
@@ -273,15 +275,16 @@ function studioHTML() {
     <div class="studio">
     <h3>Style</h3>${seg('style', SH.STYLES, ST.style)}
     <h3>Format</h3>${seg('fmt', Object.entries(SH.FORMATS).map(([k, f]) => [k, f.label]), ST.fmt)}
-    ${minimal ? '' : `<h3>Picture</h3><p class="muted" style="margin:0 0 6px">A still from today’s cues, your photo, or a clip of your own video that plays inside the card.</p>
+    <h3>Picture</h3><p class="muted" style="margin:0 0 6px">A still from today’s cues, your photo, or a clip of your own video that plays inside the card.</p>
     <div class="bgs">
+      ${minimal ? `<button class="bgt" data-sh="bg" data-v="plain" aria-pressed="${ST.bg.kind === 'plain' || ST.bg.kind === 'none'}"><span class="sw plain"></span>Plain</button>` : ''}
       ${cues.map(id => `<button class="bgt" data-sh="bg" data-v="cue:${id}" aria-pressed="${ST.bg.kind === 'cue' && ST.bg.id === id}" title="${esc(REF[id].r.title + ' · ' + REF[id].r.scene)}"><img src="${thumb(REF[id].r.yt)}" alt="" data-fallback="">${esc(REF[id].r.title)}</button>`).join('')}
       <label class="bgt" aria-pressed="${ST.bg.kind === 'photo'}"><span class="sw">＋</span>Your photo<input type="file" accept="image/*" data-sh-file="photo" hidden></label>
       ${canMakeVideo() ? `<label class="bgt" aria-pressed="${video}"><span class="sw">▶</span>Your video<input type="file" accept="video/*" data-sh-file="video" hidden></label>` : ''}
     </div>
     ${video ? `<div class="trim"><label>Start <span class="mono" id="tr-s">${ST.clip[0].toFixed(1)} s</span><input type="range" min="0" max="${Math.max(0, VID.duration - 1).toFixed(1)}" step="0.1" value="${ST.clip[0]}" data-trim="start"></label>
       <label>Length <span class="mono" id="tr-l">${(ST.clip[1] - ST.clip[0]).toFixed(1)} s</span><input type="range" min="1" max="${Math.min(SH.MAX_S, VID.duration).toFixed(1)}" step="0.1" value="${(ST.clip[1] - ST.clip[0]).toFixed(1)}" data-trim="len"></label>
-      <label class="chk"><input type="checkbox" data-sh-sound ${ST.sound ? 'checked' : ''}> Keep the video’s sound</label></div>` : ''}`}
+      <label class="chk"><input type="checkbox" data-sh-sound ${ST.sound ? 'checked' : ''}> Keep the video’s sound</label></div>` : ''}
     ${tones ? `<h3>Colour</h3><div class="styles">${tones.map(([c, l]) => `<button class="swatch" data-sh="tone" data-v="${c}" aria-pressed="${ST.tone[ST.style] === c}" aria-label="${l}" title="${l}" style="background:${c.includes('|') ? `linear-gradient(135deg, ${c.split('|')[0]} 50%, ${c.split('|')[1]} 50%)` : c}"></button>`).join('')}</div>` : ''}
     ${ST.style === 'word' ? `<h3>Big word</h3><input data-sh-word value="${esc(ST.word)}" maxlength="14" aria-label="Big word" class="wordin">` : ''}
     <h3>Your line</h3><textarea data-sh-line rows="2" maxlength="160" aria-label="Your line">${esc(lineNow(s))}</textarea>
@@ -338,7 +341,7 @@ async function studioShare() {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-sh]'); if (!b || !$('#studio-box')?.contains(b)) return;
   const k = b.dataset.sh, v = b.dataset.v;
-  if (k === 'bg') { if (VID.url && ST.bg.kind === 'video') stopPreview(); ST.bg = { kind: 'cue', id: v.slice(4) }; }
+  if (k === 'bg') { if (VID.url && ST.bg.kind === 'video') stopPreview(); ST.bg = v === 'plain' ? { kind: 'plain' } : { kind: 'cue', id: v.slice(4) }; }
   else if (k === 'line') ST.line = v;
   else if (k === 'tone') ST.tone[ST.style] = v;
   else ST[k] = v;

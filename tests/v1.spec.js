@@ -539,3 +539,16 @@ test('refresh: any-time add-ons and the Activate screen get ↻ New version too'
   expect(L.cur).toBe(2);
   expect(L.versions[1].ids.length).toBeGreaterThan(40);
 });
+
+test('share studio: Minimal puts the cue still behind the stack, or plain grey', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  await mid(page).getByRole('button', { name: 'Done' }).click();
+  await page.locator('.topnav [data-act="share"]').click();
+  await page.locator('[data-sh="style"][data-v="minimal"]').click();
+  const corner = () => page.locator('#card').evaluate(c => Array.from(c.getContext('2d').getImageData(5, 5, 1, 1).data.slice(0, 3)));
+  await page.locator('[data-sh-file="photo"]').setInputFiles('tests/fixtures/photo.png');
+  await expect.poll(corner).not.toEqual([243, 243, 243]);
+  await page.locator('[data-sh="bg"][data-v="plain"]').click();
+  await expect.poll(corner).toEqual([243, 243, 243]);
+});
