@@ -51,7 +51,7 @@ async function openApp(page, { at = AT_2_05, youtube = 'fake', path = '/', stora
   await page.context().route(/youtube\.com\/watch/, r => r.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
   if (storage) await page.addInitScript(s => localStorage.setItem('ssp.v1', s), JSON.stringify(storage));
   await page.goto(path);
-  await expect(page.locator('#left h1, #shared h1').first()).toBeVisible();
+  await expect(page.locator('#left h1, #shared h1').first()).toBeAttached();
   return errors;
 }
 

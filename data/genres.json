@@ -1,0 +1,310 @@
+{
+ "note": "Hand-written genre add-ons (not from the V6 file, so enrich.py does not overwrite them). Video ids checked by web search on 20 Dec 2026; \"Likely official upload\" means the uploader could not be confirmed.",
+ "fm": [
+  {
+   "num": 9,
+   "name": "Fast hip hop",
+   "tracks": [
+    {
+     "id": "FM9.01",
+     "title": "Stronger — Kanye West",
+     "yt": "PsO6ZnUZI0g",
+     "search": "https://www.youtube.com/results?search_query=Stronger%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM9.02",
+     "title": "POWER — Kanye West",
+     "yt": "L53gjP-TtGE",
+     "search": "https://www.youtube.com/results?search_query=POWER%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM9.03",
+     "title": "Can't Tell Me Nothing — Kanye West",
+     "yt": "E58qLXBfLrs",
+     "search": "https://www.youtube.com/results?search_query=Can%27t%20Tell%20Me%20Nothing%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM9.04",
+     "title": "Black Skinhead — Kanye West",
+     "yt": "LXeQ6bmV7oU",
+     "search": "https://www.youtube.com/results?search_query=Black%20Skinhead%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM9.05",
+     "title": "All of the Lights — Kanye West",
+     "yt": "DTq4XEliPag",
+     "search": "https://www.youtube.com/results?search_query=All%20of%20the%20Lights%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM9.06",
+     "title": "Lose Yourself — Eminem",
+     "yt": "7YuAzR2XVAM",
+     "search": "https://www.youtube.com/results?search_query=Lose%20Yourself%20%E2%80%94%20Eminem%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM9.07",
+     "title": "HUMBLE. — Kendrick Lamar",
+     "yt": "MXaqpJmX7JE",
+     "search": "https://www.youtube.com/results?search_query=HUMBLE.%20%E2%80%94%20Kendrick%20Lamar%20official",
+     "status": "Direct match"
+    }
+   ]
+  },
+  {
+   "num": 10,
+   "name": "Pop",
+   "tracks": [
+    {
+     "id": "FM10.01",
+     "title": "Toxic — Britney Spears",
+     "yt": "LOZuxwVk7TU",
+     "search": "https://www.youtube.com/results?search_query=Toxic%20%E2%80%94%20Britney%20Spears%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM10.02",
+     "title": "...Baby One More Time — Britney Spears",
+     "yt": "C-u5WLJ9Yk4",
+     "search": "https://www.youtube.com/results?search_query=...Baby%20One%20More%20Time%20%E2%80%94%20Britney%20Spears%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM10.03",
+     "title": "Womanizer — Britney Spears",
+     "yt": "rMqayQ-U74s",
+     "search": "https://www.youtube.com/results?search_query=Womanizer%20%E2%80%94%20Britney%20Spears%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM10.04",
+     "title": "Circus — Britney Spears",
+     "yt": "lVhJ_A8XUgc",
+     "search": "https://www.youtube.com/results?search_query=Circus%20%E2%80%94%20Britney%20Spears%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM10.05",
+     "title": "Just Dance — Lady Gaga",
+     "yt": "2Abk1jAONjw",
+     "search": "https://www.youtube.com/results?search_query=Just%20Dance%20%E2%80%94%20Lady%20Gaga%20official",
+     "status": "Likely official upload"
+    }
+   ]
+  },
+  {
+   "num": 11,
+   "name": "Rock & metal",
+   "tracks": [
+    {
+     "id": "FM11.01",
+     "title": "Enter Sandman — Metallica",
+     "yt": "CD-E-LDc384",
+     "search": "https://www.youtube.com/results?search_query=Enter%20Sandman%20%E2%80%94%20Metallica%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.02",
+     "title": "Master of Puppets — Metallica",
+     "yt": "6xjJ2XIbGRk",
+     "search": "https://www.youtube.com/results?search_query=Master%20of%20Puppets%20%E2%80%94%20Metallica%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.03",
+     "title": "Numb — Linkin Park",
+     "yt": "kXYiU_JCYtU",
+     "search": "https://www.youtube.com/results?search_query=Numb%20%E2%80%94%20Linkin%20Park%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.04",
+     "title": "In the End — Linkin Park",
+     "yt": "eVTXPUF4Oz4",
+     "search": "https://www.youtube.com/results?search_query=In%20the%20End%20%E2%80%94%20Linkin%20Park%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.05",
+     "title": "Faint — Linkin Park",
+     "yt": "LYU-8IFcDPw",
+     "search": "https://www.youtube.com/results?search_query=Faint%20%E2%80%94%20Linkin%20Park%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.06",
+     "title": "Rollin' — Limp Bizkit",
+     "yt": "RYnFIRc0k6E",
+     "search": "https://www.youtube.com/results?search_query=Rollin%27%20%E2%80%94%20Limp%20Bizkit%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM11.07",
+     "title": "Break Stuff — Limp Bizkit",
+     "yt": "ZpUYjpKg9KY",
+     "search": "https://www.youtube.com/results?search_query=Break%20Stuff%20%E2%80%94%20Limp%20Bizkit%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM11.08",
+     "title": "My Way — Limp Bizkit",
+     "yt": "Dn8vzTsnPps",
+     "search": "https://www.youtube.com/results?search_query=My%20Way%20%E2%80%94%20Limp%20Bizkit%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM11.09",
+     "title": "The Trooper — Iron Maiden",
+     "yt": "X4bgXH3sJ2Q",
+     "search": "https://www.youtube.com/results?search_query=The%20Trooper%20%E2%80%94%20Iron%20Maiden%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.10",
+     "title": "Run to the Hills — Iron Maiden",
+     "yt": "86URGgqONvA",
+     "search": "https://www.youtube.com/results?search_query=Run%20to%20the%20Hills%20%E2%80%94%20Iron%20Maiden%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM11.11",
+     "title": "Aces High — Iron Maiden",
+     "yt": "Xg9aQvjMS60",
+     "search": "https://www.youtube.com/results?search_query=Aces%20High%20%E2%80%94%20Iron%20Maiden%20official",
+     "status": "Direct match"
+    }
+   ]
+  },
+  {
+   "num": 12,
+   "name": "Deep bass",
+   "tracks": [
+    {
+     "id": "FM12.01",
+     "title": "Firestarter — The Prodigy",
+     "yt": "wmin5WkOuPw",
+     "search": "https://www.youtube.com/results?search_query=Firestarter%20%E2%80%94%20The%20Prodigy%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM12.02",
+     "title": "Breathe — The Prodigy",
+     "yt": "rmHDhAohJlQ",
+     "search": "https://www.youtube.com/results?search_query=Breathe%20%E2%80%94%20The%20Prodigy%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM12.03",
+     "title": "SICKO MODE — Travis Scott",
+     "yt": "6ONRf7h3Mdk",
+     "search": "https://www.youtube.com/results?search_query=SICKO%20MODE%20%E2%80%94%20Travis%20Scott%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM12.04",
+     "title": "Bangarang — Skrillex",
+     "yt": "V7hbIzqxhaE",
+     "search": "https://www.youtube.com/results?search_query=Bangarang%20%E2%80%94%20Skrillex%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM12.05",
+     "title": "HUMBLE. — Kendrick Lamar",
+     "yt": "MXaqpJmX7JE",
+     "search": "https://www.youtube.com/results?search_query=HUMBLE.%20%E2%80%94%20Kendrick%20Lamar%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM12.06",
+     "title": "Black Skinhead — Kanye West",
+     "yt": "LXeQ6bmV7oU",
+     "search": "https://www.youtube.com/results?search_query=Black%20Skinhead%20%E2%80%94%20Kanye%20West%20official",
+     "status": "Direct match"
+    }
+   ]
+  },
+  {
+   "num": 13,
+   "name": "Sleep — Enigma",
+   "tracks": [
+    {
+     "id": "FM13.01",
+     "title": "Sadeness (Part I) — Enigma",
+     "yt": "2NwDAtmbIQU",
+     "search": "https://www.youtube.com/results?search_query=Sadeness%20%28Part%20I%29%20%E2%80%94%20Enigma%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM13.02",
+     "title": "Return to Innocence — Enigma",
+     "yt": "Rk_sAHh9s08",
+     "search": "https://www.youtube.com/results?search_query=Return%20to%20Innocence%20%E2%80%94%20Enigma%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM13.03",
+     "title": "Mea Culpa — Enigma",
+     "yt": "KG7Bs_BCC5w",
+     "search": "https://www.youtube.com/results?search_query=Mea%20Culpa%20%E2%80%94%20Enigma%20official",
+     "status": "Likely official upload"
+    },
+    {
+     "id": "FM13.04",
+     "title": "The Eyes of Truth — Enigma",
+     "yt": "b8ri14rw32c",
+     "search": "https://www.youtube.com/results?search_query=The%20Eyes%20of%20Truth%20%E2%80%94%20Enigma%20official",
+     "status": "Direct match"
+    },
+    {
+     "id": "FM13.05",
+     "title": "Gravity of Love — Enigma",
+     "yt": "aSTV99Uy8hk",
+     "search": "https://www.youtube.com/results?search_query=Gravity%20of%20Love%20%E2%80%94%20Enigma%20official",
+     "status": "Likely official upload"
+    }
+   ]
+  }
+ ],
+ "add": {
+  "m02": [
+   11
+  ],
+  "m03": [
+   10
+  ],
+  "m06": [
+   9
+  ],
+  "m07": [
+   10
+  ],
+  "m08": [
+   9
+  ],
+  "m10": [
+   12,
+   10
+  ],
+  "m11": [
+   11,
+   9,
+   12
+  ],
+  "m12": [
+   10
+  ],
+  "m16": [
+   13
+  ]
+ },
+ "lead": {
+  "m14": [
+   13
+  ]
+ }
+}

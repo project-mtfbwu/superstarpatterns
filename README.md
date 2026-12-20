@@ -50,6 +50,7 @@ npm test
 ## Data
 
 - `data/library.json` is generated from `2026-12-20_Future_Self_OS_Aura_Library_V6_WORKING.md` (R2 `brainstorm/personal-protocols/`). It holds 16 modes, 258 scene refs and 8 Future Self FM groups with 121 tracks, plus each mode's start time, "what I do", Dharma note and default if-then line.
+- `data/genres.json` is hand-written: fast hip hop, pop, rock & metal, deep bass, and Enigma for sleep (End Credits leads with it). Each block and genre has an **Open as YouTube playlist** button.
 - `data/activate.json` comes from the V6.2 add-ons (negatives, audacity, presenting) and the Gita/Vishnu/Superstar governing layer.
 - Your pins, marks, if-then edits, logs and End Credits are stored in `localStorage` on each device. Use **Settings → Your data → Download backup** to move them.
 
@@ -57,7 +58,7 @@ npm test
 
 - **v1 (this):** player layout, plays and streaks, share card and links; works offline; installable.
 - **v1.1:** Verify clip playback and fill in start/end marks for the daily rotation (1–2 per mode).
-- **v2:** Move into [seouk26](https://github.com/project-mtfbwu/seouk26) as a Call sheet screen, reusing its Access sign-in, encrypted D1 sync, Web Push and HabitStack. Adds block-start notifications, End Credits saved as journal entries, the Friday close, and weekly cue results in Ask. See [docs/PLAN.md](docs/PLAN.md).
+- **v2:** Its own synced app, copying [seouk26](https://github.com/project-mtfbwu/seouk26)'s patterns (sign-in, encrypted sync, block-start notifications, encrypted share links) without changing seouk26. See [docs/plan/v2.md](docs/plan/v2.md).
 
 Colours follow seouk26's Light+ tokens (white, #F3F3F3, #E7E7E7, accent #007ACC) with JetBrains Mono, so the two apps feel like one family.
 

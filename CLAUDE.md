@@ -2,7 +2,9 @@
 
 Jay's (Anjay Nilmek) daily call sheet for **Future Self OS V6**: a fixed personal timetable of 16 modes, each with an if-then action and optional film-scene cues. Laid out like a music player, light mode only.
 
-Read first: `README.md` (what it does), `docs/PLAN.md` (v1 checks and the v2 plan), `docs/HANDOFF.md` (what to do next).
+Read first: `README.md` (what it does), `docs/PLAN.md` (v1 checks), `docs/plan/v2.md` (v2 plan), `docs/HANDOFF.md` (what to do next).
+
+This is its own app. seouk26 is only a source of patterns to copy; never change that repo from here.
 
 ## Hard rules from Jay
 
@@ -28,6 +30,7 @@ Read first: `README.md` (what it does), `docs/PLAN.md` (v1 checks and the v2 pla
 ## Data
 
 - `data/library.json` is generated: `python3 scripts/parse.py <V6 .md> raw.json && python3 scripts/enrich.py raw.json data/library.json`. Source of truth: Cloudflare R2 `brainstorm/personal-protocols/2026-12-20_Future_Self_OS_Aura_Library_V6_WORKING.md`. Per-mode actions and Dharma lines live in `scripts/enrich.py`.
+- `data/genres.json`: hand-written genre add-ons merged at load (`mergeGenres` in `app.js`): `add` appends groups to a block, `lead` puts them first. Not in the V6 file, so `enrich.py` never overwrites them. Use official artist, label or VEVO uploads; mark others "Likely official upload".
 - `data/activate.json`: hand-written from the V6.2 add-ons (Goggins, I Am The One, Stark Expo) and the Gita/Vishnu/Superstar layer.
 - Device state: `localStorage['ssp.v1']` = `{ pins, marks, ifthen, times, days: { 'YYYY-MM-DD': { blocks, cues, plays } } }`. Keep this shape readable; v2 migrates it.
 

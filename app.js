@@ -68,6 +68,14 @@ const toSec = v => { if (!v) return null; const p = String(v).trim().split(':').
 const fromSec = s => s == null || isNaN(s) ? '' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const coverHTML = (m, size = '') => m ? `<span class="cover ${m.kind}" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>${esc(typeof m.num === 'number' ? String(m.num).padStart(2, '0') : m.num)}</b></span>` : `<span class="cover" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>FM</b></span>`;
 const thumbHTML = (r, m) => r.yt ? `<img class="thumb" src="${thumb(r.yt)}" alt="" loading="lazy" data-fallback="${m ? m.id : ''}">` : coverHTML(m, '48px');
+/* Genre add-ons (data/genres.json): extra soundtrack groups, added after V6's own or leading where V6 asks (End Credits → Enigma). */
+function mergeGenres(g) {
+  LIB.fm.push(...g.fm);
+  for (const m of LIB.modes) { m.fm = [...(g.lead?.[m.id] || []), ...(m.fm || []), ...(g.add?.[m.id] || [])]; }
+}
+/* A temporary YouTube playlist from up to 50 video ids; no sign-in needed. */
+const ytPlaylist = ids => 'https://www.youtube.com/watch_videos?video_ids=' + [...new Set(ids.map(id => REF[id]?.r.yt).filter(Boolean))].slice(0, 50).join(',');
+const playlistLink = (ids, label) => ids.length ? `<a class="btn pl" href="${ytPlaylist(ids)}" target="_blank" rel="noopener">${ICON.ext} ${esc(label)}</a>` : '';
 function queueFor(m) { const pins = S.pins[m.id] || []; const rs = m.refs.filter(r => r.yt); return [...rs.filter(r => pins.includes(r.id)), ...rs.filter(r => !pins.includes(r.id))].map(r => r.id); }
 
 /* ---------- plays and streaks ---------- */
@@ -143,7 +151,9 @@ function renderMid() {
   <p class="hint">Your action for this block. Tap to rewrite it. Watch a cue if it helps, then do this.</p>
   ${m.act ? actBody(m.act) : ''}
   <div class="tbl">${q.length ? trackRows(q) : '<p class="empty">No playable cues here.</p>'}</div>
-  ${fm.length ? `<h2 class="sect">Soundtrack</h2><div class="tbl">${trackRows(fm.flatMap(f => f.tracks.filter(t => t.yt).slice(0, 6).map(t => t.id)))}</div>` : ''}
+  ${q.length ? `<div class="row2 plrow">${playlistLink(q, 'Open cues as YouTube playlist')}</div>` : ''}
+  ${fm.length ? `<h2 class="sect">Soundtrack</h2>${fm.map(f => { const ids = f.tracks.filter(t => t.yt).map(t => t.id);
+    return `<h3 class="genre">${esc(f.name)} <span class="mono muted">${ids.length} songs</span></h3><div class="tbl">${trackRows(ids.slice(0, 6))}</div><div class="row2 plrow">${playlistLink(ids, 'Open ' + f.name + ' as YouTube playlist')}</div>`; }).join('')}` : ''}
   ${m.do ? `<div class="about"><div><span class="k">What I do</span><span>${esc(m.do)}</span></div><div><span class="k">Dharma</span><span>${esc(m.dharma)}</span></div>${n ? `<div><span class="k">Next</span><span>${esc(n.name)} <span class="mono muted">at ${fmt(startOf(n))}</span></span></div>` : ''}</div>` : ''}`;
 }
 function renderLibrary() {
@@ -447,7 +457,9 @@ setInterval(() => { const c = currentMode()?.id || 'sleep'; if (c !== lastMode) 
   S = load();
   try { [LIB, ACT] = await Promise.all(['data/library.json', 'data/activate.json'].map(u => fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); }))); }
   catch (e) { $('#left').innerHTML = '<div class="tt-head"><h1>Couldn’t load the library</h1><p class="muted">Check your connection and reload.</p></div>'; return; }
+  try { const g = await fetch('data/genres.json').then(r => r.ok ? r.json() : null); if (g) mergeGenres(g); } catch (e) {} // genres are optional
   indexRefs();
+  const n = Object.values(REF).length; $('#q').placeholder = `Search ${n} scenes and songs`;
   const sp = new URLSearchParams(location.search).get('s');
   if (sp) { try { return renderShared(unb64(sp)); } catch (e) { toast('That share link is damaged'); } }
   lastMode = currentMode()?.id || 'sleep';

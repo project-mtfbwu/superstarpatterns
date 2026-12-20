@@ -16,37 +16,9 @@
 
 **Status (20 Dec 2026):** `tests/v1.spec.js` covers checks 1–8 at 1440 px and 390 px and passes (20 tests). Fixed: a YouTube API that loads after the 6 s fallback no longer counts a play twice when Open on YouTube is also tapped (test 5c); the service worker no longer caches every share link or error responses. Still to check by hand on the live site, because the test machine can't reach YouTube or github.io: real playback, the ENDED event at an end mark, the progress bar, Set start here, and the iPhone share sheet.
 
-## Step 2: v2, the Call sheet inside seouk26
+## Step 2: v2, its own synced app
 
-Work in `project-mtfbwu/seouk26`, following its loop: write `docs/plan/phase-N.md` with numbered acceptance checks, pure logic in `src/lib/*` with Vitest tests, UI in `src/components/*`, then `tsc -b`, `npm test`, `npm run test:features`, `npm run test:a11y`, screenshot review, `wrangler deploy`, smoke test.
-
-Reuse rather than rebuild:
-
-| Need | seouk26 piece |
-|---|---|
-| Sign-in on every device | Cloudflare Access + sealed recovery phrase (`worker/account.ts`) |
-| Sync | Encrypted rows in D1; keep everything inside the ciphertext, so no server schema change |
-| Block-start notifications ("1:30 · Sales Awakening") | Web Push with the every-minute cron; `src/lib/pushSchedule.ts` `scheduleFor()` → `push_times` (opaque id, minute, weekdays, time zone) |
-| Minimum version that still counts | HabitStack semantics (bad days counted, Skip with reason) |
-| Day rollover | HabitStack's *My day ends at* |
-| End of day | Save End Credits answers as a journal entry tagged `#endcredits` (optional; Jay removed the Wrap tab, so keep it light) |
-| Weekly view | Ask → Overview can read block outcomes, plays and "Did it help?" |
-| Share | seouk26 share links (encrypted copy, key after `#`) and share card styles, replacing v1's `?s=` snapshot |
-
-Proposed work:
-
-1. New row kind `callsheet` (inside the ciphertext): pins, marks, if-then edits, block times, per-day outcomes, plays and cue results. Import from a v1 backup (`ssp.v1` JSON from Settings → Download backup).
-2. `src/lib/callsheet.ts` (pure, tested): current block, time left, queue order, plays by period, streaks.
-3. `src/components/CallSheet.tsx`: v1's layout in seouk26's shell. Light+ theme only for this screen if Jay wants it, and keep Fraunces headings.
-4. Ship `data/library.json` and `data/activate.json` as static assets; R2 `brainstorm/` stays their source.
-5. Block-start reminders through `scheduleFor()`, one opaque id per scheduled block, on by default for work blocks, off for life blocks (Jay decides).
-6. Friday close: a task-list template (close deals, invoice/collect, review finances, schedule next week, plan Sunday).
-
-Open questions for Jay before v2:
-
-- Should the Call sheet replace HabitStack's Today list, or sit beside it as its own tab?
-- Which blocks should notify?
-- Keep superstarpatterns as a separate public site after v2, or retire it?
+Superstar Patterns stays its own app; seouk26 is only a source of patterns to copy and is not changed. The plan is in [docs/plan/v2.md](plan/v2.md): patterns to copy with file pointers, data model, build steps, acceptance checks and the open questions for Jay. No code until he answers them.
 
 ## Prompt to paste into Claude Code
 
@@ -54,7 +26,6 @@ Open questions for Jay before v2:
 Read CLAUDE.md, README.md, docs/PLAN.md and docs/HANDOFF.md in project-mtfbwu/superstarpatterns.
 Do Step 1 of the handoff: check v1 on https://project-mtfbwu.github.io/superstarpatterns/,
 fix what fails, and add Playwright tests for the checks in docs/PLAN.md.
-Then, in project-mtfbwu/seouk26, write docs/plan/phase-callsheet.md for Step 2 using
-seouk26's loop and the reuse table, list the open questions for me, and stop for my answers
-before writing code.
+Then build Step 2 from docs/plan/v2.md once I've answered its open questions.
+Don't change project-mtfbwu/seouk26; only read it for patterns.
 ```

@@ -17,27 +17,6 @@ Acceptance checks (headless browser at 1440 px and 390 px, no page errors):
 7. Share draws the day card in two styles and builds a link that opens a read-only snapshot.
 8. Settings saves start times, restores V6 times, backs up and restores.
 
-## v2: move into seouk26
+## v2: its own synced app
 
-seouk26 already has everything v2 needs, so Superstar Patterns becomes a **Call sheet** screen inside it rather than a second backend:
-
-| v2 need | Already in seouk26 |
-|---|---|
-| Sign-in on every device | Cloudflare Access, sealed recovery phrase (`worker/account.ts`) |
-| Sync phone ↔ laptop | Encrypted rows in D1 (`items`), ciphertext only |
-| "It's 1:30, Sales Awakening" notification | Web Push with an every-minute cron; `push_times` stores only an opaque id, minute, weekdays and time zone (`worker/push.ts`, `src/lib/pushSchedule.ts`) |
-| Minimum version that still counts | HabitStack already treats it as done and counts bad days |
-| End Credits as a record | Save the three answers as a journal entry tagged `#endcredits`, so they show in the timeline, Calendar and Ask overview |
-| Weekly review | Ask → Overview can read block outcomes and cue results |
-| Design | Light+ tokens, JetBrains Mono (v1 already uses the same colours) |
-
-Proposed changes in seouk26:
-
-1. New row kind `callsheet` inside the ciphertext: pins, marks, if-then edits, block times, per-day outcomes, cue results. No server schema change.
-2. `src/lib/callsheet.ts` (pure logic, unit tested): current block, time left, rollover using HabitStack's *My day ends at*.
-3. `src/components/CallSheet.tsx`: the slate, outcome buttons and cue player from v1.
-4. Block-start reminders reuse `scheduleFor()`: each scheduled block becomes a push item with its own opaque id.
-5. Library JSON is shipped as a static asset; R2 `brainstorm/` remains its source.
-6. Friday close: a task list template (close deals, invoice/collect, review finances, schedule next week, plan Sunday).
-
-This work belongs in Claude Code on the seouk26 repo: it needs `npm test`, the Playwright suites, `wrangler deploy`, and the D1/Access secrets.
+Superstar Patterns stays a standalone app. It copies seouk26's patterns (loop, Cloudflare Worker + D1, encrypted rows, Web Push cron, encrypted share links) without changing seouk26. Plan, acceptance checks and open questions: [docs/plan/v2.md](plan/v2.md).

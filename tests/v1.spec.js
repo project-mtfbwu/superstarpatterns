@@ -260,3 +260,29 @@ test('5c. a YouTube API that arrives after the 6 s fallback still counts each pl
   await (await popup).close();
   expect((await state(page)).days['2026-12-21'].plays).toEqual({ '08.01': 1 });
 });
+
+test('genres: Gym gets rock, hip hop and bass after its own songs; End Credits leads with Enigma', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  const genres = () => mid(page).locator('h3.genre').evaluateAll(hs => hs.map(h => h.firstChild.textContent.trim()));
+  await expect(mid(page).locator('h1')).toHaveText('Rocky × Rambo Gym');
+  expect(await genres()).toEqual(['Rocky, Rambo & physical activation', 'Rock & metal', 'Fast hip hop', 'Deep bass']);
+  await expect(mid(page).locator('[data-play="FM11.01"]')).toContainText('Enter Sandman — Metallica');
+  await page.goto('/#m14');
+  await expect(mid(page).locator('h1')).toHaveText('End Credits');
+  expect((await genres())[0]).toBe('Sleep — Enigma');
+  // Songs from the add-ons are searchable too.
+  if (isPhone(page)) await page.locator('.searchbtn').click();
+  await page.locator('#q').fill('britney');
+  await expect(mid(page).locator('.hero .meta')).toHaveText('0 scenes · 4 songs');
+});
+
+test('each cue list and genre opens as a YouTube playlist of its videos', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  const links = mid(page).locator('a.pl');
+  await expect(links.first()).toHaveText(/Open cues as YouTube playlist/);
+  const cues = await links.first().getAttribute('href');
+  expect(cues).toMatch(/^https:\/\/www\.youtube\.com\/watch_videos\?video_ids=[\w-]{11}(,[\w-]{11})*$/);
+  expect(cues.split('=')[1].split(',')).toHaveLength(18); // 18 playable Gym cues, pinned first
+  const metal = mid(page).locator('a.pl', { hasText: 'Rock & metal' });
+  expect(await metal.getAttribute('href')).toBe('https://www.youtube.com/watch_videos?video_ids=CD-E-LDc384,6xjJ2XIbGRk,kXYiU_JCYtU,eVTXPUF4Oz4,LYU-8IFcDPw,RYnFIRc0k6E,ZpUYjpKg9KY,Dn8vzTsnPps,X4bgXH3sJ2Q,86URGgqONvA,Xg9aQvjMS60');
+});
