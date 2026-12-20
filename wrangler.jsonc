@@ -6,5 +6,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Web Push sender identity (RFC 8292). Private key is a secret: wrangler secret put VAPID_PRIVATE
+  "vars": { "VAPID_PUBLIC": "BAVYjvUPqiLsd6Gjr4Ks5Xqz7hnHXYHklyR5WuMTA5DCV7MgNLcsp7eNZa-SG31v3xkyKILDdIndsPdo0_F1uyw", "VAPID_SUBJECT": "https://superstarpatterns.project-mtfbwu.workers.dev" },
+  "triggers": { "crons": ["* * * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "superstarpatterns", "database_id": "1f720acc-4be7-40d4-949c-5774d859d323", "migrations_dir": "migrations" }]
 }

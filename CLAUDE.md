@@ -19,7 +19,7 @@ This is its own app. seouk26 is only a source of patterns to copy; never change 
 
 ## Layout
 
-`index.html` + `styles.css` + `app.js`, plain JS, no build step for the page. `worker/index.js` serves it (files embedded by `scripts/build-worker.mjs`) plus `/api/*` (profile and sync, D1 `profiles` table in `migrations/`). Cloudflare Access app "superstarpatterns sign-in" guards `/api/*` only, with seouk26's "me" rule; the Worker also checks Access's JWT. Live: https://superstarpatterns.project-mtfbwu.workers.dev, deploy with `npm run deploy`.
+`index.html` + `styles.css` + `app.js`, plain JS, no build step for the page. `worker/index.js` serves it (files embedded by `scripts/build-worker.mjs`) plus `/api/*` (profile and sync, D1 `profiles` table in `migrations/`) and `/api/push/*` (block-start Web Push, `worker/push.js`, cron every minute, `push_subs`/`push_times` tables; `VAPID_PRIVATE` is a Worker secret). Cloudflare Access app "superstarpatterns sign-in" guards `/api/*` only, with seouk26's "me" rule; the Worker also checks Access's JWT. Live: https://superstarpatterns.project-mtfbwu.workers.dev, deploy with `npm run deploy`.
 
 - Left `#left`: timetable (centred when no block is open; `#app[data-open]`).
 - Middle `#mid`: the open block, Library search results, or Activate.
@@ -33,8 +33,9 @@ This is its own app. seouk26 is only a source of patterns to copy; never change 
 
 - `data/library.json` is generated: `python3 scripts/parse.py <V6 .md> raw.json && python3 scripts/enrich.py raw.json data/library.json`. Source of truth: Cloudflare R2 `brainstorm/personal-protocols/2026-12-20_Future_Self_OS_Aura_Library_V6_WORKING.md`. Per-mode actions and Dharma lines live in `scripts/enrich.py`.
 - `data/genres.json`: hand-written genre add-ons merged at load (`mergeGenres` in `app.js`): `add` appends groups to a block, `lead` puts them first. Not in the V6 file, so `enrich.py` never overwrites them. Use official artist, label or VEVO uploads; mark others "Likely official upload".
-- `data/activate.json`: hand-written from the V6.2 add-ons (Goggins, I Am The One, Stark Expo) and the Gita/Vishnu/Superstar layer.
-- Device state: `localStorage['ssp.v1']` = `{ at, pins, marks, ifthen, times, lists, days: { 'YYYY-MM-DD': { blocks, cues, plays } } }`. `lists['cues:m08' | 'fm:11'] = { cur, versions: [{ n, name, ids, at }] }` are playlist versions. Signed in, the whole object syncs to `/api/state` (last `at` wins).
+- `data/activate.json`: hand-written from the V6.2 add-ons (Goggins, I Am The One, Stark Expo), Jay's own add-ons (I know what I want; Talk in a meeting, from his ACOS voice OS) and the Gita/Vishnu/Superstar layer.
+- Share line and add-on wording follow ACOS (Notice → Explore → Land; A–P–R–N–D in meetings): specific, honest, no hype or motivational endings.
+- Device state: `localStorage['ssp.v1']` = `{ at, pins, marks, ifthen, times, lists, notify: { blocks }, days: { 'YYYY-MM-DD': { blocks, cues, plays } } }`. `lists['cues:m08' | 'fm:11'] = { cur, versions: [{ n, name, ids, at }] }` are playlist versions. Signed in, the whole object syncs to `/api/state` (last `at` wins).
 
 ## Checks
 

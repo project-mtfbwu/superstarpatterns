@@ -41,7 +41,7 @@ var YT;
  * Open the app at a fixed clock time, offline, and collect page errors.
  * youtube: 'fake' (stub the IFrame API) or 'blocked' (the preview can't load).
  */
-async function openApp(page, { at = AT_2_05, youtube = 'fake', path = '/', storage } = {}) {
+async function openApp(page, { at = AT_2_05, youtube = 'fake', path = '/', storage, api } = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.clock.setFixedTime(at);
@@ -52,7 +52,7 @@ async function openApp(page, { at = AT_2_05, youtube = 'fake', path = '/', stora
   // Links that open YouTube in a new tab must not reach the network.
   await page.context().route(/youtube\.com\/watch/, r => r.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
   // Signed out unless a test routes /api/* itself (Cloudflare Access answers 401 / a redirect).
-  await page.route('**/api/**', r => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"signed out"}' }));
+  await page.route('**/api/**', api || (r => r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"signed out"}' })));
   if (storage) await page.addInitScript(s => localStorage.setItem('ssp.v1', s), JSON.stringify(storage));
   await page.goto(path);
   await expect(page.locator('#left h1, #shared h1').first()).toBeAttached();

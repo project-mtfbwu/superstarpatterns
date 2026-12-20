@@ -1,89 +1,364 @@
 {
-  "loop": ["Calm", "Observe", "Discover", "Discern (Dharma)", "Choose the response", "Execute with presence", "Evaluate", "Preserve or develop", "Return to calm"],
-  "modes": [
+ "loop": [
+  "Calm",
+  "Observe",
+  "Discover",
+  "Discern (Dharma)",
+  "Choose the response",
+  "Execute with presence",
+  "Evaluate",
+  "Preserve or develop",
+  "Return to calm"
+ ],
+ "modes": [
+  {
+   "id": "goggins",
+   "name": "Negative to action",
+   "when": "Someone doubts you, rejects you, insults you, or you doubt yourself.",
+   "line": "Convert the useful energy. Discard the noise. Execute. Return to calm.",
+   "sort": {
+    "question": "What kind of negative is it?",
+    "options": [
+     {
+      "label": "Valid criticism or real feedback",
+      "means": "Useful data",
+      "do": "Find the evidence, learn, fix or test it. Thank the critic."
+     },
+     {
+      "label": "Doubt or fear from inside",
+      "means": "A signal to inspect the obstacle",
+      "do": "Ask what one real action can teach you. Make a small attempt instead of assuming the outcome."
+     },
+     {
+      "label": "Empty insult or mockery",
+      "means": "Noise, not a verdict",
+      "do": "Don't internalize, argue or retaliate. Mute, block or move on. Optionally turn the energy into one useful action."
+     },
+     {
+      "label": "Exhaustion, injury or I need support",
+      "means": "A real limit, not laziness",
+      "do": "Recover, reduce the demand, ask for help. No forcing through pain."
+     }
+    ]
+   },
+   "guard": "If this cue increases rumination or distress, drop it. An imagined enemy is never mandatory.",
+   "refs": [
     {
-      "id": "goggins",
-      "name": "Negative to action",
-      "when": "Someone doubts you, rejects you, insults you, or you doubt yourself.",
-      "line": "Convert the useful energy. Discard the noise. Execute. Return to calm.",
-      "sort": {
-        "question": "What kind of negative is it?",
-        "options": [
-          {"label": "Valid criticism or real feedback", "means": "Useful data", "do": "Find the evidence, learn, fix or test it. Thank the critic."},
-          {"label": "Doubt or fear from inside", "means": "A signal to inspect the obstacle", "do": "Ask what one real action can teach you. Make a small attempt instead of assuming the outcome."},
-          {"label": "Empty insult or mockery", "means": "Noise, not a verdict", "do": "Don't internalize, argue or retaliate. Mute, block or move on. Optionally turn the energy into one useful action."},
-          {"label": "Exhaustion, injury or I need support", "means": "A real limit, not laziness", "do": "Recover, reduce the demand, ask for help. No forcing through pain."}
-        ]
-      },
-      "guard": "If this cue increases rumination or distress, drop it. An imagined enemy is never mandatory.",
-      "refs": [
-        {"title": "David Goggins — Modern Wisdom", "scene": "Why he loves when people hate on him", "yt": "eOcuFkfi9dI"},
-        {"title": "David Goggins", "scene": "The mixtape of haters' comments", "yt": "SajrmsBoASU"},
-        {"title": "Rocky IV", "scene": "Reaching the summit", "yt": "hHC_R7ATGuI"},
-        {"title": "Steve Jobs, WWDC 1997", "scene": "Responding to an insult without retaliating", "yt": "oeqPrUmVz-o"}
-      ]
+     "title": "David Goggins — Modern Wisdom",
+     "scene": "Why he loves when people hate on him",
+     "yt": "eOcuFkfi9dI"
     },
     {
-      "id": "one",
-      "name": "I am the one",
-      "when": "A bigger opportunity, a sales ask, a moment you'd normally wait for permission.",
-      "line": "I have done the work. I can demonstrate what I know. I have the audacity to step forward, and the humility to learn what I don't yet know.",
-      "table": [
-        ["Opportunity seems beyond my level", "Reach out, apply, ask for a conversation or propose an experiment.", "Don't exaggerate. Respect their decision."],
-        ["I have useful knowledge", "Explain it clearly, demonstrate it, publish it.", "Separate experience, hypothesis and evidence."],
-        ["Work is ready to sell", "Ask directly for the sale or the next step.", "Be honest about scope and price. Respect a no."],
-        ["Someone challenges my claim", "Stay composed. Ask for their reasoning, answer with evidence.", "Learn if they're right. Don't retaliate."],
-        ["The previous plan failed", "Change the method and try the next useful step.", "Don't risk resources recklessly."]
-      ],
-      "tableHead": ["Situation", "Audacious action", "Humble constraint"],
-      "refs": [
-        {"title": "The Matrix (1999)", "scene": "Neo is The One", "yt": "N9U1M-1A2Z8"},
-        {"title": "Iron Man (2008)", "scene": "I am Iron Man press conference", "yt": "tjTrFo-bITU"},
-        {"title": "The Pursuit of Happyness", "scene": "First impression at the interview", "yt": "ep-ieEG06qg"},
-        {"title": "Sivaji", "scene": "MGR introduction", "yt": "yT9YnRTCUB0"}
-      ]
+     "title": "David Goggins",
+     "scene": "The mixtape of haters' comments",
+     "yt": "SajrmsBoASU"
     },
     {
-      "id": "stark",
-      "name": "Stark Expo",
-      "when": "A keynote, pitch, workshop, interview, or talking to camera.",
-      "line": "Here is what I learned, what I tested, what worked, and what is still uncertain.",
-      "steps": [
-        ["Entrance", "Settle, look at the audience, own the space."],
-        ["Hook", "Give them one reason to listen."],
-        ["Discovery", "Reveal the pattern you figured out."],
-        ["Demonstration", "Show that it works: example, evidence, demo."],
-        ["Delivery", "Explain how they can apply it."],
-        ["Humility", "Invite questions and better ideas. End with one memorable point and one next action."]
-      ],
-      "refs": [
-        {"title": "Iron Man 2 (2010)", "scene": "Stark Expo entrance", "yt": "i7lDFZobc9Y"},
-        {"title": "Iron Man 2", "scene": "Tony's speech at Stark Expo", "yt": "aAnq52QKjAg"},
-        {"title": "Steve Jobs, 2007", "scene": "iPhone keynote (long; pick a short moment)", "yt": "2MlSJLPxGYs"},
-        {"title": "Rajinikanth", "scene": "Jailer audio launch speech (long)", "yt": "GO0hXbY79ME"},
-        {"title": "Steve Jobs, WWDC 1997", "scene": "Handling a hostile question", "yt": "oeqPrUmVz-o"}
-      ]
+     "title": "Rocky IV",
+     "scene": "Reaching the summit",
+     "yt": "hHC_R7ATGuI"
+    },
+    {
+     "title": "Steve Jobs, WWDC 1997",
+     "scene": "Responding to an insult without retaliating",
+     "yt": "oeqPrUmVz-o"
     }
+   ]
+  },
+  {
+   "id": "one",
+   "name": "I am the one",
+   "when": "A bigger opportunity, a sales ask, a moment you'd normally wait for permission.",
+   "line": "I have done the work. I can demonstrate what I know. I have the audacity to step forward, and the humility to learn what I don't yet know.",
+   "table": [
+    [
+     "Opportunity seems beyond my level",
+     "Reach out, apply, ask for a conversation or propose an experiment.",
+     "Don't exaggerate. Respect their decision."
+    ],
+    [
+     "I have useful knowledge",
+     "Explain it clearly, demonstrate it, publish it.",
+     "Separate experience, hypothesis and evidence."
+    ],
+    [
+     "Work is ready to sell",
+     "Ask directly for the sale or the next step.",
+     "Be honest about scope and price. Respect a no."
+    ],
+    [
+     "Someone challenges my claim",
+     "Stay composed. Ask for their reasoning, answer with evidence.",
+     "Learn if they're right. Don't retaliate."
+    ],
+    [
+     "The previous plan failed",
+     "Change the method and try the next useful step.",
+     "Don't risk resources recklessly."
+    ]
+   ],
+   "tableHead": [
+    "Situation",
+    "Audacious action",
+    "Humble constraint"
+   ],
+   "refs": [
+    {
+     "title": "The Matrix (1999)",
+     "scene": "Neo is The One",
+     "yt": "N9U1M-1A2Z8"
+    },
+    {
+     "title": "Iron Man (2008)",
+     "scene": "I am Iron Man press conference",
+     "yt": "tjTrFo-bITU"
+    },
+    {
+     "title": "The Pursuit of Happyness",
+     "scene": "First impression at the interview",
+     "yt": "ep-ieEG06qg"
+    },
+    {
+     "title": "Sivaji",
+     "scene": "MGR introduction",
+     "yt": "yT9YnRTCUB0"
+    }
+   ]
+  },
+  {
+   "id": "stark",
+   "name": "Stark Expo",
+   "when": "A keynote, pitch, workshop, interview, or talking to camera.",
+   "line": "Here is what I learned, what I tested, what worked, and what is still uncertain.",
+   "steps": [
+    [
+     "Entrance",
+     "Settle, look at the audience, own the space."
+    ],
+    [
+     "Hook",
+     "Give them one reason to listen."
+    ],
+    [
+     "Discovery",
+     "Reveal the pattern you figured out."
+    ],
+    [
+     "Demonstration",
+     "Show that it works: example, evidence, demo."
+    ],
+    [
+     "Delivery",
+     "Explain how they can apply it."
+    ],
+    [
+     "Humility",
+     "Invite questions and better ideas. End with one memorable point and one next action."
+    ]
+   ],
+   "refs": [
+    {
+     "title": "Iron Man 2 (2010)",
+     "scene": "Stark Expo entrance",
+     "yt": "i7lDFZobc9Y"
+    },
+    {
+     "title": "Iron Man 2",
+     "scene": "Tony's speech at Stark Expo",
+     "yt": "aAnq52QKjAg"
+    },
+    {
+     "title": "Steve Jobs, 2007",
+     "scene": "iPhone keynote (long; pick a short moment)",
+     "yt": "2MlSJLPxGYs"
+    },
+    {
+     "title": "Rajinikanth",
+     "scene": "Jailer audio launch speech (long)",
+     "yt": "GO0hXbY79ME"
+    },
+    {
+     "title": "Steve Jobs, WWDC 1997",
+     "scene": "Handling a hostile question",
+     "yt": "oeqPrUmVz-o"
+    }
+   ]
+  },
+  {
+   "id": "authority",
+   "name": "I know what I want",
+   "when": "Someone pushes their plan, a client wants scope creep, or you catch yourself asking permission for your own call.",
+   "line": "I'm the author of this. I know what I want, I can say why, and I'll still listen for what I'm missing.",
+   "tableHead": [
+    "Situation",
+    "Say it (soft authority)",
+    "Keep it honest"
+   ],
+   "table": [
+    [
+     "Someone pushes a plan you don't want",
+     "\"I see why you'd go that way. Here's where I see it differently, and here's why.\"",
+     "Name your reason, not their flaw."
+    ],
+    [
+     "A client or friend asks for more than agreed",
+     "\"Happy to do that as a next step. For this one, we're keeping to what we agreed.\"",
+     "A clear no is kinder than a resentful yes."
+    ],
+    [
+     "You're deciding and others hesitate",
+     "\"I've heard everyone. We're going with this. If it's wrong, here's how we'll know.\"",
+     "Decide, and say what would change your mind."
+    ],
+    [
+     "You feel you need permission",
+     "\"This is my call. I'm making it.\"",
+     "Authority over your own work, not over other people."
+    ],
+    [
+     "You turn out to be wrong",
+     "\"I got that one wrong. Here's what I'm changing.\"",
+     "Owning a mistake keeps the authority real."
+    ]
+   ],
+   "refs": [
+    {
+     "title": "Steve Jobs, WWDC 1997",
+     "scene": "Calm answer to an insult",
+     "yt": "oeqPrUmVz-o"
+    },
+    {
+     "title": "Iron Man (2008)",
+     "scene": "I am Iron Man: owning the decision",
+     "yt": "tjTrFo-bITU"
+    }
+   ]
+  },
+  {
+   "id": "meeting",
+   "name": "Talk in a meeting (ACOS)",
+   "when": "Before a meeting, a call, a sales conversation or a hard chat.",
+   "line": "Don't announce the conclusion. Bring them into the thinking that leads to it, then land it.",
+   "steps": [
+    [
+     "Acknowledge",
+     "Show you heard the person or idea, without having to agree. \"I see why you'd suggest that.\""
+    ],
+    [
+     "Position",
+     "Say your real view in one sentence. \"Here's where I see it a little differently.\""
+    ],
+    [
+     "Reason",
+     "Think aloud: claim, example, consequence. \"We're assuming people want this, and I don't think we've checked.\""
+    ],
+    [
+     "Nuance",
+     "Only if it's true. \"Now, I could be missing something.\""
+    ],
+    [
+     "Decide or invite",
+     "\"Let's test the assumption first.\" or \"What's your read?\" When it's urgent, skip the softening and say the decision."
+    ],
+    [
+     "Land",
+     "One clear point, no motivational ending. \"So here's what I'd do differently.\""
+    ]
+   ],
+   "refs": [
+    {
+     "title": "Shriram Krishnamurthi",
+     "scene": "ACOS North Star: thinking aloud, soft authority (pick a short stretch)",
+     "yt": "IprN9fPV2LI"
+    },
+    {
+     "title": "12 Angry Men (1957)",
+     "scene": "The first vote: calm disagreement",
+     "yt": "5xNlNV-UIUs"
+    }
+   ]
+  }
+ ],
+ "avatars": [
+  [
+   "Matsya",
+   "Something important risks being lost",
+   "Preserve it first: knowledge, health, continuity."
   ],
-  "avatars": [
-    ["Matsya", "Something important risks being lost", "Preserve it first: knowledge, health, continuity."],
-    ["Kurma", "A project needs a stable base", "Build support systems and habits before scaling."],
-    ["Varaha", "A setback or lost momentum", "Recover, restore and rebuild what's valuable."],
-    ["Narasimha", "A boundary is violated or the normal route fails", "Find the overlooked ethical route; set a proportionate, lawful boundary."],
-    ["Vamana", "Limited resources, unequal leverage", "Small achievable steps, honest negotiation, compounding."],
-    ["Parashurama", "A destructive pattern keeps repeating", "Stop feeding it; accountable, disciplined correction."],
-    ["Rama", "Duty, commitments, consequences", "Honor the commitment; show character and stability."],
-    ["Krishna", "Complex: many people, uncertain markets, timing", "Observe, ask, understand incentives, then act decisively."],
-    ["Buddha / Balarama", "Overstimulated, or need grounded steadiness", "Compassion and non-attachment, or disciplined strength."],
-    ["Kalki", "A deeply broken pattern needs a reset", "End what no longer serves; redesign your own systems responsibly."]
+  [
+   "Kurma",
+   "A project needs a stable base",
+   "Build support systems and habits before scaling."
   ],
-  "gita": [
-    ["2.47", "Focus on the action available today; outcomes inform the next move, not self-worth."],
-    ["2.48", "Stay steady whether the sale closes or fails."],
-    ["3.25", "Build prosperity that benefits customers, team and family too."],
-    ["12.13", "Warmth and clear boundaries, without hatred."],
-    ["16.1–3", "Confidence grounded in truth; never manipulate."],
-    ["18.26", "Calm inside, energetic in action, ambitious without ego."],
-    ["18.63", "Reflect fully, then choose."]
+  [
+   "Varaha",
+   "A setback or lost momentum",
+   "Recover, restore and rebuild what's valuable."
+  ],
+  [
+   "Narasimha",
+   "A boundary is violated or the normal route fails",
+   "Find the overlooked ethical route; set a proportionate, lawful boundary."
+  ],
+  [
+   "Vamana",
+   "Limited resources, unequal leverage",
+   "Small achievable steps, honest negotiation, compounding."
+  ],
+  [
+   "Parashurama",
+   "A destructive pattern keeps repeating",
+   "Stop feeding it; accountable, disciplined correction."
+  ],
+  [
+   "Rama",
+   "Duty, commitments, consequences",
+   "Honor the commitment; show character and stability."
+  ],
+  [
+   "Krishna",
+   "Complex: many people, uncertain markets, timing",
+   "Observe, ask, understand incentives, then act decisively."
+  ],
+  [
+   "Buddha / Balarama",
+   "Overstimulated, or need grounded steadiness",
+   "Compassion and non-attachment, or disciplined strength."
+  ],
+  [
+   "Kalki",
+   "A deeply broken pattern needs a reset",
+   "End what no longer serves; redesign your own systems responsibly."
   ]
+ ],
+ "gita": [
+  [
+   "2.47",
+   "Focus on the action available today; outcomes inform the next move, not self-worth."
+  ],
+  [
+   "2.48",
+   "Stay steady whether the sale closes or fails."
+  ],
+  [
+   "3.25",
+   "Build prosperity that benefits customers, team and family too."
+  ],
+  [
+   "12.13",
+   "Warmth and clear boundaries, without hatred."
+  ],
+  [
+   "16.1–3",
+   "Confidence grounded in truth; never manipulate."
+  ],
+  [
+   "18.26",
+   "Calm inside, energetic in action, ambitious without ego."
+  ],
+  [
+   "18.63",
+   "Reflect fully, then choose."
+  ]
+ ]
 }

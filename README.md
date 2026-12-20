@@ -79,3 +79,16 @@ Colours follow seouk26's Light+ tokens (white, #F3F3F3, #E7E7E7, accent #007ACC)
 
 - Drag the thin bars beside the open block to resize the timetable and the now-playing panel (the video grows with it). Arrow keys move a focused bar by 16 px; double-click resets. Sizes are saved on this device only (`localStorage['ssp.ui']`).
 - All text is at least 14 px. Soundtrack groups show 6 songs; **Show all** opens the rest.
+
+## Share card
+
+Share today defaults to **Minimal**: your logged blocks stacked as cards, `n/14 blocks, my way`, how many cues helped you start, and one honest line in the ACOS voice (notice something real, then land it). Slate and Highlighter are still there. The read-only link carries the same line.
+
+## Block-start notifications
+
+Settings → Block-start notifications (needs sign-in). Work blocks and End Credits are ticked by default; tick any others. On iPhone, add the app to the Home Screen first. The Worker's every-minute cron sends a Web Push (RFC 8291 encryption, VAPID RFC 8292, ported from seouk26) with the block's if-then action; tapping it opens that block.
+
+## New Activate add-ons
+
+- **I know what I want**: soft authority for your own calls (say it, give the reason, stay honest).
+- **Talk in a meeting (ACOS)**: Acknowledge → Position → Reason → Nuance → Decide or invite → Land.

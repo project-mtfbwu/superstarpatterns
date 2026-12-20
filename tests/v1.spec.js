@@ -178,7 +178,7 @@ test('6. search finds cues across blocks and songs; Escape returns to the block'
   await expect(page.locator('#q')).toHaveValue('');
 });
 
-test('7. Share draws the day card in two styles and the link opens a read-only snapshot', async ({ page }) => {
+test('7. Share draws the day card in three styles and the link opens a read-only snapshot', async ({ page }) => {
   errors = await openApp(page);
   await openSales(page);
   await mid(page).getByRole('button', { name: 'Done' }).click();
@@ -186,6 +186,8 @@ test('7. Share draws the day card in two styles and the link opens a read-only s
   const card = page.locator('#card');
   await expect(card).toBeVisible();
   const corner = () => card.evaluate(c => Array.from(c.getContext('2d').getImageData(20, 20, 1, 1).data.slice(0, 3)));
+  await expect.poll(corner).toEqual([243, 243, 243]); // Minimal, the default
+  await page.locator('[data-style="slate"]').click();
   await expect.poll(corner).toEqual([255, 255, 255]);
   await page.locator('[data-style="hi"]').click();
   await expect.poll(corner).toEqual([255, 229, 90]); // #FFE55A
@@ -416,4 +418,67 @@ test('soundtrack groups show 6 songs and expand to all', async ({ page }) => {
   await mid(page).locator('[data-allfm="11"]').click();
   await expect(rows).toHaveCount(11);
   await expect(mid(page).locator('[data-allfm="11"]')).toHaveText('Show fewer');
+});
+
+test('share: minimal card shows the day in modes, what helped, and an honest line; link carries it', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  await mid(page).getByRole('button', { name: 'Done' }).click();
+  await mid(page).locator('[data-play]').first().click();
+  await page.locator('#rp-info [data-helped="1"]').click();
+  await closePanelOnPhone(page);
+  await page.locator('.topnav [data-act="share"]').click();
+  await expect(page.locator('[data-style="minimal"]')).toHaveAttribute('aria-pressed', 'true');
+  const url = await page.locator('#share-url').inputValue();
+  const p = JSON.parse(Buffer.from(url.split('?s=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+  expect(p.h).toBe(1);
+  expect(p.l).toMatch(/^I showed up for 1 of \d+ blocks today\. What actually helped me start: .+ before Sales Awakening\./);
+  expect(p.l).not.toMatch(/game-chang|delve|unstoppable/i);
+  await page.goto(url);
+  await expect(page.locator('#shared .acos')).toHaveText(p.l);
+  await expect(page.locator('#shared')).toContainText('1 cue helped me start');
+});
+
+test('activate: I know what I want and Talk in a meeting (ACOS) add-ons', async ({ page }) => {
+  errors = await openApp(page, { path: '/#act-authority' });
+  await expect(mid(page).locator('h1')).toHaveText('I know what I want');
+  await expect(mid(page).locator('table.plain')).toContainText('This is my call. I’m making it.'.replace('’', "'"));
+  await page.goto('/#act-meeting');
+  await expect(mid(page).locator('h1')).toHaveText('Talk in a meeting (ACOS)');
+  await expect(mid(page).locator('ol li')).toHaveCount(6);
+});
+
+test('notifications: Settings lists blocks (work + End Credits by default), turning on subscribes and sends the schedule', async ({ page, browserName }) => {
+  const calls = [];
+  await page.addInitScript(() => {
+    // a fake push subscription: the real one needs a push service this test can't reach
+    const sub = { endpoint: 'https://push.example/abc', getKey: k => new Uint8Array(k === 'auth' ? 16 : 65).buffer, unsubscribe: async () => true };
+    const pm = { getSubscription: async () => window.__sub || null, subscribe: async () => (window.__sub = sub) };
+    const reg = { pushManager: pm };
+    window.PushManager = function () {};
+    Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => reg, getRegistration: async () => reg, ready: Promise.resolve(reg) } });
+    window.Notification = { permission: 'default', requestPermission: async () => (window.Notification.permission = 'granted') };
+  });
+  errors = await openApp(page, { api: async route => {
+    const u = new URL(route.request().url()).pathname; calls.push([route.request().method(), u, route.request().postData()]);
+    if (u === '/api/me') return route.fulfill({ json: { email: 'jay@example.com', name: 'Jay', joined: 0 } });
+    if (u === '/api/state') return route.fulfill({ json: route.request().method() === 'GET' ? { data: null, at: 0 } : { ok: true } });
+    if (u === '/api/push/key') return route.fulfill({ json: { key: 'BAVYjvUPqiLsd6Gjr4Ks5Xqz7hnHXYHklyR5WuMTA5DCV7MgNLcsp7eNZa-SG31v3xkyKILDdIndsPdo0_F1uyw' } });
+    return route.fulfill({ json: { ok: true } });
+  } });
+  await page.locator('[data-act="settings"]').click();
+  const boxes = page.locator('[data-notify]');
+  await expect(boxes).toHaveCount(14);
+  await expect(page.locator('[data-notify="m08"]')).toBeChecked();
+  await expect(page.locator('[data-notify="m14"]')).toBeChecked();
+  await expect(page.locator('[data-notify="m03"]')).not.toBeChecked(); // breakfast is a life block
+  await page.locator('[data-act="push-on"]').click();
+  await expect(page.locator('#notify-box')).toContainText('On for this device');
+  await expect.poll(() => calls.filter(c => c[1] === '/api/push/times').length).toBe(1);
+  const sent = JSON.parse(calls.find(c => c[1] === '/api/push/times')[2]);
+  expect(sent.items.find(i => i.rid === 'm08')).toMatchObject({ minute: 810, title: 'Sales Awakening starts now', url: '/#m08' });
+  expect(sent.items.some(i => i.rid === 'm03')).toBe(false);
+  await page.locator('[data-notify="m03"]').check();
+  await expect.poll(() => calls.filter(c => c[1] === '/api/push/times').length).toBe(2);
+  expect(JSON.parse(calls.filter(c => c[1] === '/api/push/times')[1][2]).items.some(i => i.rid === 'm03')).toBe(true);
 });

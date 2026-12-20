@@ -34,7 +34,7 @@ function load() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
   return Object.assign({ pins: {}, marks: {}, ifthen: {}, times: {}, days: {}, lists: {} }, s);
 }
-function save(stamp = true) { if (stamp) S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } if (stamp) scheduleSync(); }
+function save(stamp = true) { if (stamp) S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } if (stamp) { scheduleSync(); if (PUSH.status === 'on') schedulePush(); } }
 
 /* ---------- profile and sync (Cloudflare Access guards /api/*, pattern from seouk26) ----------
    Signed out: everything stays on this device, as before. Signed in: the whole state syncs to your
@@ -62,13 +62,65 @@ async function pushState() {
 }
 function scheduleSync() { if (!ACC.me) return; clearTimeout(scheduleSync.h); scheduleSync.h = setTimeout(pushState, 1500); }
 async function checkAccount() {
-  try { ACC.me = (await apiCall('/api/me')).body; renderAvatar(); await pullState(); } catch (e) { ACC.me = null; renderAvatar(); }
+  try { ACC.me = (await apiCall('/api/me')).body; renderAvatar(); await pullState(); if (await pushStatus().catch(() => 'off') === 'on') schedulePush(); } catch (e) { ACC.me = null; renderAvatar(); }
 }
 function renderAvatar() {
   const b = $('#avatar'); if (!b) return; const me = ACC.me;
   b.innerHTML = me ? `<b>${esc(((me.name || me.email || '?').trim()[0] || '?').toUpperCase())}</b>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
   b.setAttribute('aria-label', me ? 'Profile: ' + (me.name || me.email) : 'Sign in'); b.title = me ? (me.name || me.email) : 'Sign in';
   b.classList.toggle('in', !!me);
+}
+/* ---------- block-start notifications (Web Push, pattern from seouk26) ---------- */
+const NOTIFY_DEFAULT = () => scheduled().filter(m => m.kind === 'work' || m.id === 'm14').map(m => m.id);
+const notifyBlocks = () => S.notify?.blocks ?? NOTIFY_DEFAULT();
+const PUSH = { status: 'off' };
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const u8 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const k64 = buf => buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '';
+async function pushStatus() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return PUSH.status = isIos() && !standalone() ? 'install' : 'unsupported';
+  if (Notification.permission === 'denied') return PUSH.status = 'denied';
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  return PUSH.status = sub && Notification.permission === 'granted' ? 'on' : 'off';
+}
+function pushItems() {
+  const on = new Set(notifyBlocks());
+  return scheduled().filter(m => on.has(m.id)).map(m => ({ rid: m.id, minute: startOf(m), url: '/#' + m.id, title: `${m.name} starts now`, body: S.ifthen[m.id] || m.ifthen || '' }));
+}
+async function pushSchedule() {
+  if (!ACC.me || PUSH.status !== 'on') return;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const body = JSON.stringify({ tz, items: pushItems() });
+  if (body === PUSH.last) return; // only send when the schedule actually changed
+  try { await apiCall('/api/push/times', { method: 'PUT', body }); PUSH.last = body; } catch (e) {}
+}
+function schedulePush() { clearTimeout(schedulePush.h); schedulePush.h = setTimeout(pushSchedule, 1200); }
+async function enablePush() {
+  if (await pushStatus() === 'install' || PUSH.status === 'unsupported') return;
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { PUSH.status = perm === 'denied' ? 'denied' : 'off'; return; }
+  const { body } = await apiCall('/api/push/key');
+  if (!body.key) throw new Error('Notifications aren’t set up on the server yet');
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(body.key) });
+  await apiCall('/api/push/sub', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint, p256dh: k64(sub.getKey('p256dh')), auth: k64(sub.getKey('auth')) }) });
+  PUSH.status = 'on'; PUSH.last = null; await pushSchedule();
+}
+async function disablePush() {
+  const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+  if (sub) { await apiCall('/api/push/unsub', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {}); await sub.unsubscribe(); }
+  PUSH.status = 'off';
+}
+function notifyHTML() {
+  const on = new Set(notifyBlocks()), st = PUSH.status;
+  const head = !ACC.me ? '<p class="muted" style="margin:0 0 8px">Sign in first: the reminder is sent from your profile, so it reaches your phone even when the app is closed.</p>'
+    : st === 'install' ? '<p class="muted" style="margin:0 0 8px">On iPhone, add this app to your Home Screen first (Share → Add to Home Screen), open it from there, then turn notifications on here.</p>'
+    : st === 'unsupported' ? '<p class="muted" style="margin:0 0 8px">This browser can’t receive notifications.</p>'
+    : st === 'denied' ? '<p class="muted" style="margin:0 0 8px">Notifications are blocked for this site. Allow them in your browser or phone settings, then come back.</p>'
+    : `<div class="row2" style="margin-bottom:10px">${st === 'on' ? '<span class="mono">On for this device</span><button class="btn" data-act="push-test">Send a test</button><button class="btn" data-act="push-off">Turn off</button>' : '<button class="btn solid" data-act="push-on">Turn on for this device</button>'}</div>`;
+  return head + `<p class="muted" style="margin:0 0 8px">A quiet nudge when a block starts, with its if-then action. Pick the blocks:</p>
+    <div class="notify">${scheduled().map(m => `<label><input type="checkbox" data-notify="${m.id}" ${on.has(m.id) ? 'checked' : ''}> <span class="mono">${fmt(startOf(m))}</span> ${esc(m.name)}</label>`).join('')}</div>`;
 }
 function profileHTML() {
   const me = ACC.me;
@@ -413,13 +465,32 @@ const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/
 const unb64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 function shareURL(payload) { return location.origin + location.pathname + '?s=' + b64(payload); }
 function dayPayload() { const top = Object.entries(day().plays || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => { const r = REF[id]?.r; return r ? [r.title, r.scene, r.yt] : null; }).filter(Boolean);
-  return { v: 1, t: 'day', d: dayKey(), b: day().blocks, p: plays(null, dayKey()), s: streak(), c: top }; }
+  const o = outcome(); return { v: 1, t: 'day', d: dayKey(), b: day().blocks, p: plays(null, dayKey()), s: streak(), c: top, h: o.helped.length, l: acosLine(o) }; }
+/* the day's outcome: which blocks you showed up for and which cues helped you start */
+function outcome() {
+  const d = day(), logged = scheduled().filter(m => d.blocks[m.id]).map(m => ({ m, s: d.blocks[m.id] }));
+  const helped = (d.cues || []).filter(c => c.helped && REF[c.ref]).map(c => REF[c.ref]);
+  return { logged, total: scheduled().length, helped };
+}
+/* one honest line in Jay's ACOS voice: notice something real, then land it; no hype */
+function acosLine(o) {
+  const n = o.logged.length;
+  if (!n) return 'Nothing logged yet today. The next block is a clean start, so I’ll just begin that one.';
+  const mins = o.logged.filter(x => x.s === 'min').length, rests = o.logged.filter(x => x.s === 'rest').length;
+  let s = `I showed up for ${n} of ${o.total} blocks today${mins > n / 2 ? ', mostly the minimum version, which still counts' : ''}.`;
+  const h = o.helped[o.helped.length - 1];
+  if (h) s += ` What actually helped me start: ${h.r.scene} before ${h.mode.name}.`;
+  else if (rests) s += ' I rested when I needed to, and that counts too.';
+  s += h ? ' So that one stays in the rotation tomorrow.' : n >= o.total / 2 ? ' So tomorrow I’ll keep the same order.' : ' Tomorrow I’ll start with the first block and see what follows.';
+  return s;
+}
 function blockPayload(m) { const ids = (S.pins[m.id] || []).length ? S.pins[m.id] : queueFor(m).slice(0, 3);
   return { v: 1, t: 'block', m: m.id, f: S.ifthen[m.id] || m.ifthen, c: ids.map(id => { const r = REF[id].r, mk = S.marks[id] || {}; return [r.title, r.scene, r.yt, mk.s ?? null, mk.e ?? null]; }) }; }
-let cardStyle = 'slate';
+let cardStyle = 'minimal';
 async function drawCard(cv) {
   try { await document.fonts.ready; } catch (e) {}
   const W = 1080, H = 1350, x = cv.getContext('2d'); cv.width = W; cv.height = H;
+  if (cardStyle === 'minimal') return drawMinimal(x, W, H);
   const ink = '#15171C', bg = cardStyle === 'slate' ? '#FFFFFF' : '#FFE55A';
   x.fillStyle = bg; x.fillRect(0, 0, W, H);
   // clapper band
@@ -440,6 +511,42 @@ async function drawCard(cv) {
     x.fillStyle = on ? bg : ink; x.font = '500 30px "JetBrains Mono", monospace'; x.fillText('MTWTFSS'[i], px + 38, 1100); }
   x.fillStyle = ink; x.font = '500 28px "JetBrains Mono", monospace'; x.fillText('Superstar Patterns · I am already him', 110, 1225);
 }
+function rrect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+function wrap(x, text, X, Y, maxW, lh) { let line = '', y = Y; for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > maxW && line) { x.fillText(line, X, y); line = w; y += lh; } else line = t; } if (line) x.fillText(line, X, y); return y; }
+/* Minimal: soft grey ground, the day's blocks as a stack of cards, the outcome and one ACOS line */
+function drawMinimal(x, W, H) {
+  const ink = '#15171C', o = outcome(), FILL = { work: '#E7E7E7', life: '#FFE55A', rest: '#DDEEFA', anytime: '#FAD4D2' };
+  x.fillStyle = '#F3F3F3'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#6B6E76'; x.font = '500 26px "JetBrains Mono", monospace';
+  x.fillText(logicalToday().toLocaleDateString(undefined, { weekday: 'long' }).toUpperCase(), 70, 90);
+  const mid = 'MY DAY IN MODES'; x.fillText(mid, (W - x.measureText(mid).width) / 2, 90);
+  const r = 'FUTURE SELF OS'; x.fillText(r, W - 70 - x.measureText(r).width, 90);
+  // stack: up to 5 logged blocks, last one on top
+  const cards = o.logged.slice(-5), cw = 560, ch = 330, cx = W / 2, cy = 500;
+  const status = { done: 'DONE', min: 'MINIMUM', rest: 'RESTED' };
+  if (!cards.length) { x.strokeStyle = '#C9CBD0'; x.setLineDash([14, 10]); x.lineWidth = 3; rrect(x, cx - cw / 2, cy - ch / 2, cw, ch, 22); x.stroke(); x.setLineDash([]);
+    x.fillStyle = '#6B6E76'; x.font = '500 34px Fraunces, Georgia, serif'; const t = 'Your first block goes here'; x.fillText(t, cx - x.measureText(t).width / 2, cy + 10); }
+  cards.forEach((c, i) => { const k = cards.length - 1 - i, ang = (k % 2 ? -1 : 1) * k * 0.045;
+    x.save(); x.translate(cx + (k % 2 ? -1 : 1) * k * 26, cy - k * 34); x.rotate(ang);
+    x.shadowColor = 'rgba(21,23,28,.16)'; x.shadowBlur = 40; x.shadowOffsetY = 14; x.fillStyle = '#FFFFFF'; rrect(x, -cw / 2, -ch / 2, cw, ch, 22); x.fill(); x.shadowColor = 'transparent';
+    // window dots like a browser card
+    ['#E0302B', '#FFE55A', '#007ACC'].forEach((col, j) => { x.fillStyle = col; x.beginPath(); x.arc(-cw / 2 + 36 + j * 28, -ch / 2 + 34, 8, 0, 7); x.fill(); });
+    x.fillStyle = FILL[c.m.kind] || '#E7E7E7'; rrect(x, -cw / 2 + 28, -ch / 2 + 64, 150, 150, 14); x.fill(); x.strokeStyle = ink; x.lineWidth = 3; x.stroke();
+    x.fillStyle = ink; x.font = '700 64px "JetBrains Mono", monospace'; const nn = String(c.m.num).padStart(2, '0'); x.fillText(nn, -cw / 2 + 103 - x.measureText(nn).width / 2, -ch / 2 + 162);
+    x.font = '600 40px Fraunces, Georgia, serif'; wrap(x, c.m.name, -cw / 2 + 204, -ch / 2 + 110, cw - 236, 46);
+    x.font = '500 24px "JetBrains Mono", monospace'; x.fillStyle = '#6B6E76'; x.fillText(fmt(startOf(c.m)), -cw / 2 + 204, -ch / 2 + 200);
+    x.fillStyle = ink; x.font = '700 26px "JetBrains Mono", monospace'; x.fillText(status[c.s], -cw / 2 + 28, ch / 2 - 34);
+    x.restore(); });
+  // the big number and the outcome
+  x.fillStyle = ink; x.font = '700 150px Fraunces, Georgia, serif'; const big = `${o.logged.length}/${o.total}`; x.fillText(big, 70, 870);
+  x.font = '500 34px Fraunces, Georgia, serif'; x.fillText('blocks, my way', 80 + x.measureText('').width, 920);
+  x.font = '500 30px "JetBrains Mono", monospace'; const hl = `${o.helped.length} cue${o.helped.length === 1 ? '' : 's'} helped me start`; x.fillText(hl, W - 70 - x.measureText(hl).width, 870);
+  x.font = 'italic 400 36px Fraunces, Georgia, serif'; wrap(x, acosLine(o), 70, 1010, W - 140, 50);
+  // scrubber: how much of the day is logged
+  const y = 1250, fr = o.total ? o.logged.length / o.total : 0; x.fillStyle = '#D9DADD'; rrect(x, 70, y, W - 140, 8, 4); x.fill(); x.fillStyle = ink; rrect(x, 70, y, Math.max(8, (W - 140) * fr), 8, 4); x.fill();
+  x.beginPath(); x.arc(70 + (W - 140) * fr, y + 4, 14, 0, 7); x.fill();
+  x.font = '500 24px "JetBrains Mono", monospace'; x.fillStyle = '#6B6E76'; x.fillText('SUPERSTAR PATTERNS', 70, y + 60); const rt = 'I AM ALREADY HIM'; x.fillText(rt, W - 70 - x.measureText(rt).width, y + 60);
+}
 function openShare(kind) {
   const m = kind === 'block' ? byId(UI.open) : null;
   const url = shareURL(m ? blockPayload(m) : dayPayload());
@@ -448,7 +555,7 @@ function openShare(kind) {
     <h2>${m ? 'Share ' + esc(m.name) : 'Share today'}</h2>
     <p class="muted" style="margin:0">${m ? 'A read-only link to this block, your action and its pinned cues.' : 'A picture of your day with counts only, and a read-only link. Nothing you wrote in notes is included.'}</p>
     ${m ? '' : `<canvas id="card" width="1080" height="1350" aria-label="Share card preview"></canvas>
-      <div class="styles"><button class="btn" data-style="slate" aria-pressed="${cardStyle === 'slate'}">Slate</button><button class="btn" data-style="hi" aria-pressed="${cardStyle === 'hi'}">Highlighter</button></div>
+      <div class="styles"><button class="btn" data-style="minimal" aria-pressed="${cardStyle === 'minimal'}">Minimal</button><button class="btn" data-style="slate" aria-pressed="${cardStyle === 'slate'}">Slate</button><button class="btn" data-style="hi" aria-pressed="${cardStyle === 'hi'}">Highlighter</button></div>
       <div class="row2" style="margin-top:12px"><button class="btn solid" data-act="card-share">Share picture</button><button class="btn" data-act="card-save">Save picture</button></div>`}
     <h3>Link</h3><div class="row2"><input readonly value="${esc(url)}" style="flex:1;border:1px solid var(--rule);border-radius:6px;padding:9px 10px;font:400 14px var(--mono)" aria-label="Share link" id="share-url">
       <button class="btn solid" data-act="copy-link">Copy</button></div>
@@ -468,6 +575,7 @@ function renderShared(p) {
     h = `<div class="mono muted">${esc(new Date(p.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${p.s}-day streak</h1>
       <div class="chips"><span class="chip">Done ${v.filter(x => x === 'done').length}</span><span class="chip">Minimum ${v.filter(x => x === 'min').length}</span><span class="chip">Rested ${v.filter(x => x === 'rest').length}</span><span class="chip">${p.p} cues played</span></div>
       <ul class="tt" style="margin-top:18px">${LIB.modes.filter(m => !m.anytime).map(m => { const s = p.b[m.id]; return `<li>${coverHTML(m, '35px')}<span><span class="n">${esc(m.name)}</span><span class="sub">${fmt(m.start)}</span></span><span class="st ${s || ''}" style="margin-left:auto">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></li>`; }).join('')}</ul>
+      ${p.l ? `<p class="acos">${esc(p.l)}</p>` : ''}${p.h != null ? `<p class="mono muted">${p.h} cue${p.h === 1 ? '' : 's'} helped me start</p>` : ''}
       ${(p.c || []).length ? `<h2 class="sect" style="margin:24px 0 8px">Most played cues</h2><ul class="tt">${p.c.map(cue).join('')}</ul>` : ''}`; }
   box.innerHTML = `<div class="shared">${h}<p style="margin-top:28px"><a class="btn" href="${location.pathname}">Open my own call sheet</a></p></div>`;
 }
@@ -483,11 +591,13 @@ function playlistLog() {
       ${v.n === cur ? '<span class="mono">In use</span>' : `<button class="btn" data-usever="${k}|${v.n}">Use</button><button class="btn" data-delver="${k}|${v.n}" aria-label="Delete v${v.n}">Delete</button>`}</div>`).join('')}</div>`; }).join('');
 }
 function openSettings() {
+  pushStatus().then(() => { const b = $('#notify-box'); if (b) b.innerHTML = notifyHTML(); }).catch(() => {});
   dialog(`<button class="ghosticon dlg-x" data-act="dlg-close" aria-label="Close">${ICON.x}</button><h2>Settings</h2>
     <h3>Profile</h3>${profileHTML()}
     <h3>Block start times</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Your V6 canon. Change one only if your day really changed. “After gym” has no fixed time in V6; 8:00 PM is an estimate.</p>
     <div class="timeset">${scheduled().map(m => `<label for="t-${m.id}">${esc(m.name)}</label><input type="time" id="t-${m.id}" data-time="${m.id}" value="${String(Math.floor(startOf(m) / 60)).padStart(2, '0')}:${String(startOf(m) % 60).padStart(2, '0')}">`).join('')}</div>
     <div class="row2" style="margin-top:10px"><button class="btn" data-act="reset-times">Restore V6 times</button></div>
+    <h3>Block-start notifications</h3><div id="notify-box">${notifyHTML()}</div>
     <h3>Playlists</h3>${playlistLog()}
     <h3>Your data</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Pins, moments, actions, outcomes, playlists and plays are stored in this browser, and in your profile when you’re signed in.</p>
     <div class="row2"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" accept="application/json" data-act="import" hidden></label>
@@ -521,6 +631,9 @@ document.addEventListener('click', e => {
     case 'share-block': openShare('block'); break;
     case 'settings': case 'profile': openSettings(); break;
     case 'sync': pushState().then(pullState).then(() => { openSettings(); toast('Synced'); }).catch(() => toast('Couldn’t sync. Check your connection.')); break;
+    case 'push-on': enablePush().then(() => { toast(PUSH.status === 'on' ? 'Notifications on' : 'Not turned on'); $('#notify-box').innerHTML = notifyHTML(); }).catch(err => toast(err.message || 'Couldn’t turn on notifications')); break;
+    case 'push-off': disablePush().then(() => { toast('Notifications off on this device'); $('#notify-box').innerHTML = notifyHTML(); }); break;
+    case 'push-test': apiCall('/api/push/test', { method: 'POST' }).then(r => toast(r.body.sent ? 'Test sent' : 'No device to send to')).catch(() => toast('Couldn’t send a test')); break;
     case 'signout': localStorage.removeItem(KEY); break; // the device copy goes with the session; your profile keeps it
     case 'dlg-close': $('#dlg').close(); break;
     case 'panel': setRight(!UI.right); renderPlayer(); break;
@@ -548,7 +661,8 @@ document.addEventListener('change', e => {
   if (el.dataset.ver) { S.lists[el.dataset.ver] && (S.lists[el.dataset.ver].cur = +el.value); save(); renderMid(); renderPlayer(); toast('Playlist ' + el.selectedOptions[0].textContent); }
   if (el.dataset.rename) { const [k, n] = el.dataset.rename.split('|'), v = S.lists[k]?.versions.find(v => v.n === +n); if (v) { v.name = el.value.trim().slice(0, 40); save(); if (UI.open) renderMid(); toast('Renamed'); } }
   if (el.dataset.profileName !== undefined && ACC.me) { const name = el.value.trim().slice(0, 60); apiCall('/api/me', { method: 'PUT', body: JSON.stringify({ name }) }).then(() => { ACC.me.name = name; renderAvatar(); toast('Name saved'); }).catch(() => toast('Couldn’t save your name')); }
-  if (el.dataset.time) { const [h, m] = el.value.split(':').map(Number); if (!isNaN(h)) { S.times[el.dataset.time] = h * 60 + m; save(); renderLeft(); toast('Start time saved'); } }
+  if (el.dataset.notify) { const set = new Set(notifyBlocks()); el.checked ? set.add(el.dataset.notify) : set.delete(el.dataset.notify); S.notify = { blocks: [...set] }; save(); schedulePush(); }
+  if (el.dataset.time) { schedulePush(); const [h, m] = el.value.split(':').map(Number); if (!isNaN(h)) { S.times[el.dataset.time] = h * 60 + m; save(); renderLeft(); toast('Start time saved'); } }
   if (el.dataset.mark) { const v = toSec(el.value), mk = (S.marks[UI.cur] ||= {}); if (v == null) delete mk[el.dataset.mark]; else mk[el.dataset.mark] = v;
     if (mk.s != null && mk.e != null && mk.e <= mk.s) { delete mk.e; toast('End must be after start'); } else toast('Moment saved'); save(); refreshRows(); if (UI.open) renderMid(); }
   if (el.dataset.act === 'import' && el.files[0]) el.files[0].text().then(t => { const d = JSON.parse(t); if (!d?.days) throw 0; S = Object.assign(load(), d); save(); renderLeft(); if (UI.open) renderMid(); renderRight(); toast('Backup restored'); }).catch(() => toast('That file isn’t a Superstar Patterns backup'));

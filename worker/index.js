@@ -2,6 +2,7 @@
 // Sign-in is Cloudflare Access (pattern from seouk26): an Access app guards /api/* only, so the
 // app and share links stay public. Every /api request carries Access's signed JWT, checked here.
 import { ASSETS } from '../.wrangler/assets.gen.js';
+import { pushApi, runReminders } from './push.js';
 
 const TEAM = 'https://mtfbwu.cloudflareaccess.com';
 const AUD = '7c2eafa15028567465e4cd769e4b1a40184a8722d131fea34bc247eac3b57e15';
@@ -56,10 +57,12 @@ async function api(req, env, path) {
     if (!r.meta.changes) { const cur = await db.prepare('SELECT data, data_at FROM profiles WHERE email = ?').bind(email).first(); return json({ conflict: true, data: JSON.parse(cur.data), at: cur.data_at }, 409); }
     return json({ ok: true, at });
   }
+  if (path.startsWith('/api/push/')) { const r = await pushApi(req, env, path, email, json); if (r) return r; }
   return json({ error: 'not found' }, 404);
 }
 
 export default {
+  async scheduled(event, env, ctx) { if (env.VAPID_PRIVATE) ctx.waitUntil(runReminders(env, new Date(event.scheduledTime)).then(n => { if (n) console.log('block pushes sent', n); })); },
   async fetch(req, env) {
     const path = new URL(req.url).pathname;
     if (path.startsWith('/api/')) { try { return await api(req, env, path); } catch (e) { return json({ error: 'server error' }, 500); } }
