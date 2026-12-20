@@ -25,6 +25,8 @@ This is its own app. seouk26 is only a source of patterns to copy; never change 
 - Middle `#mid`: the open block, Library search results, or Activate.
 - Right `#right`: now playing (YouTube IFrame API in `#yt`, plays, streaks, marks, "Did it help?").
 - Bottom `#player`: transport.
+- `#rz-left` / `#rz-right`: drag handles setting `--lw` / `--rw` on `#app` (device-local `localStorage['ssp.ui']`, desktop and tablet only).
+- Minimum font size 14 px (tested).
 - Share: canvas card + read-only `?s=<base64url JSON>` links. Settings: `<dialog>`.
 
 ## Data

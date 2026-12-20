@@ -375,3 +375,45 @@ test('profile: signed out shows Sign in; signed in syncs both ways and saves the
   await expect.poll(() => puts.find(p => p[0] === 'me')?.[1]).toEqual({ name: 'Anjay' });
   await expect(page.locator('#avatar')).toHaveText('A');
 });
+
+test('layout: sidebar and video panel resize by drag and keyboard, stay after reload, reset on double-click', async ({ page }) => {
+  test.skip(isPhone(page), 'one column on phones');
+  errors = await openApp(page, { path: '/#m08' });
+  const width = s => page.locator(s).evaluate(e => Math.round(e.getBoundingClientRect().width));
+  const r0 = await width('#right'), v0 = await width('#video');
+  const h = await page.locator('#rz-right').boundingBox();
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down(); await page.mouse.move(h.x - 200, h.y + h.height / 2, { steps: 5 }); await page.mouse.up();
+  expect(await width('#right')).toBeGreaterThan(r0 + 150);
+  expect(await width('#video')).toBeGreaterThan(v0 + 150); // the video grows with its panel
+  const l0 = await width('#left');
+  await page.locator('#rz-left').focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  expect(await width('#left')).toBe(l0 + 48);
+  const saved = await width('#right');
+  await page.reload();
+  await expect(page.locator('#rz-right')).toBeVisible();
+  expect(await width('#right')).toBe(saved);
+  await page.locator('#rz-right').dblclick();
+  expect(await width('#right')).toBe(r0);
+});
+
+test('every piece of text is at least 14 px', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  await mid(page).locator('[data-play="11.01"]').click();
+  await page.locator('[data-act="settings"]').click();
+  const small = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => {
+    if (!e.childNodes.length || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) return false;
+    const cs = getComputedStyle(e); return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.fontSize) < 14;
+  }).map(e => e.tagName + '.' + e.className + ' ' + getComputedStyle(e).fontSize + ' ' + e.textContent.trim().slice(0, 20)));
+  expect(small).toEqual([]);
+});
+
+test('soundtrack groups show 6 songs and expand to all', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  const rows = mid(page).locator('tr.row[data-row^="FM11."]');
+  await expect(rows).toHaveCount(6);
+  await mid(page).locator('[data-allfm="11"]').click();
+  await expect(rows).toHaveCount(11);
+  await expect(mid(page).locator('[data-allfm="11"]')).toHaveText('Show fewer');
+});

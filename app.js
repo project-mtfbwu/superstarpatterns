@@ -72,7 +72,7 @@ function renderAvatar() {
 }
 function profileHTML() {
   const me = ACC.me;
-  if (!me) return `<p class="muted" style="margin:0 0 8px;font-size:12px">Sign in with your email to keep your plays, pins, playlists and outcomes on every device. Signed out, they stay in this browser.</p>
+  if (!me) return `<p class="muted" style="margin:0 0 8px;font-size:14px">Sign in with your email to keep your plays, pins, playlists and outcomes on every device. Signed out, they stay in this browser.</p>
     <div class="row2"><a class="btn solid" href="/api/login">Sign in</a></div>`;
   return `<div class="profile"><span class="avatar-big">${esc(((me.name || me.email)[0] || '?').toUpperCase())}</span><div>
       <input data-profile-name value="${esc(me.name || '')}" placeholder="Your name" aria-label="Your name">
@@ -223,7 +223,7 @@ function renderMid() {
   <div class="tbl">${q.length ? trackRows(q) : '<p class="empty">No playable cues here.</p>'}</div>
   ${q.length ? `<div class="row2 plrow">${playlistLink(q, 'Open cues as YouTube playlist')}</div>` : ''}
   ${fm.length ? `<h2 class="sect">Soundtrack</h2>${fm.map(f => { const ids = listIds('fm:' + f.num);
-    return `<h3 class="genre">${esc(f.name)} <span class="mono muted">${ids.length} songs</span></h3>${versionBar('fm:' + f.num)}<div class="tbl">${trackRows(ids.slice(0, 6))}</div><div class="row2 plrow">${playlistLink(ids, 'Open ' + f.name + ' as YouTube playlist')}</div>`; }).join('')}` : ''}
+    return `<h3 class="genre">${esc(f.name)} <span class="mono muted">${ids.length} songs</span></h3>${versionBar('fm:' + f.num)}<div class="tbl">${trackRows(UI.all?.[f.num] ? ids : ids.slice(0, 6))}</div>${ids.length > 6 ? `<button class="linkbtn" data-allfm="${f.num}">${UI.all?.[f.num] ? 'Show fewer' : 'Show all ' + ids.length}</button>` : ''}<div class="row2 plrow">${playlistLink(ids, 'Open ' + f.name + ' as YouTube playlist')}</div>`; }).join('')}` : ''}
   ${m.do ? `<div class="about"><div><span class="k">What I do</span><span>${esc(m.do)}</span></div><div><span class="k">Dharma</span><span>${esc(m.dharma)}</span></div>${n ? `<div><span class="k">Next</span><span>${esc(n.name)} <span class="mono muted">at ${fmt(startOf(n))}</span></span></div>` : ''}</div>` : ''}`;
 }
 function renderLibrary() {
@@ -369,6 +369,31 @@ function step(dir) {
   startCue(q[i]);
 }
 
+/* ---------- resizable panes (device setting, not synced) ---------- */
+const UIKEY = 'ssp.ui', PANE = { lw: [180, 420, 240], rw: [240, 720, 304] }; // min, max, default
+let UIP = {}; try { UIP = JSON.parse(localStorage.getItem(UIKEY)) || {}; } catch (e) {}
+function setPane(k, px, store = true) {
+  const [lo, hi] = PANE[k], other = k === 'lw' ? (UI.right ? UIP.rw || PANE.rw[2] : 0) : UIP.lw || PANE.lw[2];
+  const room = innerWidth - other - 360; // keep at least ~340 px for the block in the middle
+  px = Math.round(Math.max(lo, Math.min(hi, room, px)));
+  UIP[k] = px; $('#app').style.setProperty('--' + k, px + 'px');
+  const el = $(k === 'lw' ? '#rz-left' : '#rz-right'); el.setAttribute('aria-valuenow', px); el.setAttribute('aria-valuemin', lo); el.setAttribute('aria-valuemax', hi);
+  if (store) try { localStorage.setItem(UIKEY, JSON.stringify(UIP)); } catch (e) {}
+}
+function initResizers() {
+  for (const k of ['lw', 'rw']) if (UIP[k]) setPane(k, UIP[k], false);
+  for (const [id, k] of [['#rz-left', 'lw'], ['#rz-right', 'rw']]) {
+    const h = $(id);
+    h.addEventListener('pointerdown', e => { e.preventDefault(); h.setPointerCapture(e.pointerId); h.classList.add('drag'); document.body.classList.add('resizing');
+      const box = $('#app').getBoundingClientRect();
+      const move = ev => setPane(k, k === 'lw' ? ev.clientX - box.left - 6.5 : box.right - 6.5 - ev.clientX);
+      const up = () => { h.removeEventListener('pointermove', move); h.classList.remove('drag'); document.body.classList.remove('resizing'); };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up, { once: true }); h.addEventListener('pointercancel', up, { once: true }); });
+    h.addEventListener('keydown', e => { const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key]; if (!d) return; e.preventDefault(); setPane(k, (UIP[k] || PANE[k][2]) + (k === 'lw' ? d : -d)); });
+    h.addEventListener('dblclick', () => { delete UIP[k]; $('#app').style.removeProperty('--' + k); try { localStorage.setItem(UIKEY, JSON.stringify(UIP)); } catch (e) {} toast('Size reset'); });
+  }
+}
+
 /* ---------- open / close ---------- */
 function setRight(on) { UI.right = on; $('#app').dataset.right = on; }
 function openBlock(id, push = true) {
@@ -425,7 +450,7 @@ function openShare(kind) {
     ${m ? '' : `<canvas id="card" width="1080" height="1350" aria-label="Share card preview"></canvas>
       <div class="styles"><button class="btn" data-style="slate" aria-pressed="${cardStyle === 'slate'}">Slate</button><button class="btn" data-style="hi" aria-pressed="${cardStyle === 'hi'}">Highlighter</button></div>
       <div class="row2" style="margin-top:12px"><button class="btn solid" data-act="card-share">Share picture</button><button class="btn" data-act="card-save">Save picture</button></div>`}
-    <h3>Link</h3><div class="row2"><input readonly value="${esc(url)}" style="flex:1;border:1px solid var(--rule);border-radius:6px;padding:9px 10px;font:400 12px var(--mono)" aria-label="Share link" id="share-url">
+    <h3>Link</h3><div class="row2"><input readonly value="${esc(url)}" style="flex:1;border:1px solid var(--rule);border-radius:6px;padding:9px 10px;font:400 14px var(--mono)" aria-label="Share link" id="share-url">
       <button class="btn solid" data-act="copy-link">Copy</button></div>
     ${sandboxed ? '<p class="mono muted" style="margin-top:8px">Links open properly once the app runs on GitHub Pages. Downloads and the share sheet also work there.</p>' : ''}`);
   if (!m) drawCard($('#card'));
@@ -450,7 +475,7 @@ function renderShared(p) {
 /* ---------- settings ---------- */
 function playlistLog() {
   const keys = Object.keys(S.lists).filter(k => S.lists[k].versions.length);
-  if (!keys.length) return '<p class="muted" style="margin:0;font-size:12px">No saved versions yet. Press ↻ New version on any cue list or soundtrack.</p>';
+  if (!keys.length) return '<p class="muted" style="margin:0;font-size:14px">No saved versions yet. Press ↻ New version on any cue list or soundtrack.</p>';
   return keys.map(k => { const L = S.lists[k], cur = curVersion(k).n;
     return `<div class="vlog"><div class="vlog-h">${esc(listName(k))}</div>${L.versions.slice().reverse().map(v => `<div class="vrow ${v.n === cur ? 'on' : ''}">
       <span class="mono">v${v.n}</span><input data-rename="${k}|${v.n}" value="${esc(v.name)}" placeholder="Name this version" aria-label="Name for v${v.n} of ${esc(listName(k))}">
@@ -484,6 +509,7 @@ document.addEventListener('click', e => {
   const nv = t.closest('[data-newver]'); if (nv) { const n = newVersion(nv.dataset.newver); toast(`Saved as v${n}. Older versions are kept in Settings.`); renderMid(); renderPlayer(); return; }
   const uv = t.closest('[data-usever]'); if (uv) { const [k, n] = uv.dataset.usever.split('|'); S.lists[k].cur = +n; save(); openSettings(); if (UI.open) renderMid(); toast('Using v' + n); return; }
   const dv = t.closest('[data-delver]'); if (dv) { const [k, n] = dv.dataset.delver.split('|'); const L = S.lists[k]; L.versions = L.versions.filter(v => v.n !== +n); save(); openSettings(); toast('Deleted v' + n); return; }
+  const af = t.closest('[data-allfm]'); if (af) { (UI.all ||= {})[af.dataset.allfm] = !UI.all[af.dataset.allfm]; renderMid(); return; }
   const so = t.closest('[data-sort]'); if (so) { UI.sort[so.dataset.sort] = +so.dataset.i; renderMid(); return; }
   const sy = t.closest('[data-style]'); if (sy) { cardStyle = sy.dataset.style; document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === cardStyle)); drawCard($('#card')); return; }
   const a = t.closest('[data-act]'); if (!a) return;
@@ -550,12 +576,12 @@ setInterval(() => { const c = currentMode()?.id || 'sleep'; if (c !== lastMode) 
   catch (e) { $('#left').innerHTML = '<div class="tt-head"><h1>Couldn’t load the library</h1><p class="muted">Check your connection and reload.</p></div>'; return; }
   try { const g = await fetch('data/genres.json').then(r => r.ok ? r.json() : null); if (g) mergeGenres(g); } catch (e) {} // genres are optional
   indexRefs();
-  const n = Object.values(REF).length; $('#q').placeholder = `Search ${n} scenes and songs`;
+  const n = Object.values(REF).length; $('#q').placeholder = `Search ${n} cues and songs`;
   const sp = new URLSearchParams(location.search).get('s');
   if (sp) { try { return renderShared(unb64(sp)); } catch (e) { document.body.classList.remove('share-mode'); $('#app').hidden = false; $('#shared').hidden = true; toast('That share link is damaged'); } }
   lastMode = currentMode()?.id || 'sleep';
   setRight(window.matchMedia('(min-width: 1100px)').matches);
-  renderRightShell(); renderLeft(); renderRight(); renderPlayer();
+  renderRightShell(); renderLeft(); renderRight(); renderPlayer(); initResizers();
   const h = location.hash.slice(1); if (h && byId(h)) openBlock(h, false);
   renderAvatar();
   if (new URLSearchParams(location.search).has('signedin')) { history.replaceState(null, '', location.pathname + location.hash); toast('Signed in'); }

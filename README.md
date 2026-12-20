@@ -74,3 +74,8 @@ Colours follow seouk26's Light+ tokens (white, #F3F3F3, #E7E7E7, accent #007ACC)
 - Automaticity took a median of 66 days (range 18–254), and missing one day didn't materially affect it (Lally et al., 2010, *European Journal of Social Psychology*, 40, 998–1009).
 - Habits attach to stable context cues such as time and place (Wood & Neal, 2007, *Psychological Review*, 114, 843–863).
 - No peer-reviewed study shows that a particular film clip reliably changes behaviour. That's why cues are optional and you log whether they helped.
+
+## Layout controls
+
+- Drag the thin bars beside the open block to resize the timetable and the now-playing panel (the video grows with it). Arrow keys move a focused bar by 16 px; double-click resets. Sizes are saved on this device only (`localStorage['ssp.ui']`).
+- All text is at least 14 px. Soundtrack groups show 6 songs; **Show all** opens the rest.
