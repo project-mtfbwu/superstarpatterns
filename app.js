@@ -1,382 +1,457 @@
-/* Superstar Patterns — Future Self OS V6 daily call sheet.
+/* Superstar Patterns — Future Self OS V6, laid out like a music player.
+   Left: today's timetable. Middle: the open block (action, outcome, cue playlist).
+   Right: now playing (video preview, plays, streaks). Bottom: player bar.
    Data: data/library.json (16 modes, 258 scenes, 121 tracks), data/activate.json (on-demand modes).
-   State lives in localStorage under KEY; export/import from the Wrap tab. */
+   State: localStorage KEY on this device. Share: picture card + read-only link (?s=…). */
 'use strict';
 
 const KEY = 'ssp.v1';
-const SLEEP = 1410;          // 11:30 PM
-const WAKE = 450;            // 7:30 AM
-const DAY_ROLLOVER = 240;    // before 4:00 AM still counts as the previous day
-const MAX_PINS = 2;
+const SLEEP = 1410, WAKE = 450, ROLLOVER = 240, MAX_PINS = 2;
+const TINT = { work: '#E6E6E6', life: '#FFF3A6', rest: '#DDEEFA', anytime: '#FAD4D2' };
 
 let LIB, ACT, S;
-const $ = (sel, el = document) => el.querySelector(sel);
+const UI = { open: null, view: 'block', right: true, q: '', cur: null, queue: [], shuffle: false, repeat: false, sort: {}, openAct: null };
+const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+  repeat: '<svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13l-3-3M20 13v2a3 3 0 0 1-3 3H4l3 3"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>',
+  panel: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
+  ext: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>'
+};
 
 /* ---------- state ---------- */
 function load() {
-  let s = {};
-  try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { s = {}; }
-  return Object.assign({ pins: {}, marks: {}, ifthen: {}, times: {}, days: {} }, s, { view: null });
+  let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  return Object.assign({ pins: {}, marks: {}, ifthen: {}, times: {}, days: {} }, s);
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
 
 /* ---------- time ---------- */
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
-function dayKey(offset = 0) {
-  const d = new Date(); if (nowMin() < DAY_ROLLOVER) d.setDate(d.getDate() - 1);
-  d.setDate(d.getDate() + offset);
-  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-const today = () => (S.days[dayKey()] ||= { blocks: {}, cues: [], credits: {} });
-function fmt(min) {
-  if (min == null) return 'Anytime';
-  const h = Math.floor(min / 60) % 24, m = min % 60, ap = h >= 12 ? 'PM' : 'AM';
-  return ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + ap;
-}
-const startOf = m => (S.times[m.id] ?? m.start);
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function logicalToday() { const d = new Date(); if (nowMin() < ROLLOVER) d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); return d; }
+const dayKey = (off = 0) => { const d = logicalToday(); d.setDate(d.getDate() + off); return ymd(d); };
+const day = (k = dayKey()) => (S.days[k] ||= { blocks: {}, cues: [], plays: {} });
+const fmt = m => m == null ? 'Any time' : (((Math.floor(m / 60) % 24) % 12) || 12) + ':' + String(m % 60).padStart(2, '0') + ' ' + (Math.floor(m / 60) % 24 >= 12 ? 'PM' : 'AM');
+const startOf = m => S.times[m.id] ?? m.start;
 const scheduled = () => LIB.modes.filter(m => !m.anytime).sort((a, b) => startOf(a) - startOf(b));
 function currentMode() {
-  const t = nowMin(), list = scheduled();
-  if (t >= SLEEP || t < WAKE) return null; // sleep
-  let cur = list[0];
-  for (const m of list) if (startOf(m) <= t) cur = m;
-  return cur;
+  const t = nowMin(); if (t >= SLEEP || t < WAKE) return null;
+  let cur = null; for (const m of scheduled()) if (startOf(m) <= t) cur = m; return cur || scheduled()[0];
 }
-function nextMode(m) {
-  const list = scheduled(), i = list.indexOf(m);
-  return i >= 0 && i < list.length - 1 ? list[i + 1] : null;
-}
-const byId = id => LIB.modes.find(m => m.id === id);
-const refById = id => { for (const m of LIB.modes) { const r = m.refs.find(r => r.id === id); if (r) return [r, m]; } return [null, null]; };
+const nextMode = m => { const l = scheduled(), i = l.indexOf(m); return i >= 0 && i < l.length - 1 ? l[i + 1] : null; };
+const byId = id => LIB.modes.find(m => m.id === id) || ACTMODES.find(m => m.id === id);
 
-/* ---------- shared bits ---------- */
-const ytWatch = (id, s) => 'https://www.youtube.com/watch?v=' + id + (s ? '&t=' + s + 's' : '');
-function ytEmbed(id, mk) {
-  const p = new URLSearchParams({ autoplay: '1', rel: '0', modestbranding: '1', playsinline: '1' });
-  if (mk?.s) p.set('start', mk.s); if (mk?.e) p.set('end', mk.e);
-  return 'https://www.youtube-nocookie.com/embed/' + id + '?' + p;
+/* ---------- refs (scenes, tracks, on-demand cues) ---------- */
+const REF = {};          // id -> { r, mode, kind }
+let ACTMODES = [];
+function indexRefs() {
+  for (const m of LIB.modes) for (const r of m.refs) REF[r.id] = { r, mode: m, kind: 'scene' };
+  for (const f of LIB.fm) for (const t of f.tracks) REF[t.id] = { r: { ...t, scene: f.name }, mode: null, fm: f, kind: 'track' };
+  ACTMODES = ACT.modes.map(a => ({ id: 'act-' + a.id, num: '★', name: a.name, kind: 'anytime', anytime: true, state: a.when, ifthen: a.line, refs: a.refs.map((r, i) => ({ ...r, id: 'A.' + a.id + '.' + (i + 1), status: 'Add-on cue' })), act: a }));
+  for (const m of ACTMODES) for (const r of m.refs) REF[r.id] = { r, mode: m, kind: 'scene' };
 }
-const toSec = v => { if (!v) return null; const p = String(v).trim().split(':').map(Number); if (p.some(isNaN)) return null; return p.reduce((a, b) => a * 60 + b, 0); };
-const fromSec = s => s == null ? '' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const isDirect = st => /^direct match/i.test(st || '');
+const ytWatch = (id, s) => 'https://www.youtube.com/watch?v=' + id + (s ? '&t=' + s + 's' : '');
+const thumb = id => 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg';
+const toSec = v => { if (!v) return null; const p = String(v).trim().split(':').map(Number); return p.some(isNaN) ? null : p.reduce((a, b) => a * 60 + b, 0); };
+const fromSec = s => s == null || isNaN(s) ? '' : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const coverHTML = (m, size = '') => m ? `<span class="cover ${m.kind}" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>${esc(typeof m.num === 'number' ? String(m.num).padStart(2, '0') : m.num)}</b></span>` : `<span class="cover" ${size ? `style="width:${size}"` : ''} aria-hidden="true"><b>FM</b></span>`;
+const thumbHTML = (r, m) => r.yt ? `<img class="thumb" src="${thumb(r.yt)}" alt="" loading="lazy" data-fallback="${m ? m.id : ''}">` : coverHTML(m, '48px');
+function queueFor(m) { const pins = S.pins[m.id] || []; const rs = m.refs.filter(r => r.yt); return [...rs.filter(r => pins.includes(r.id)), ...rs.filter(r => !pins.includes(r.id))].map(r => r.id); }
 
-function cueCard(r, mode, opts = {}) {
-  const pinned = (S.pins[mode.id] || []).includes(r.id);
-  const mk = S.marks[r.id] || {};
-  const len = mk.s != null && mk.e != null ? ` · ${mk.e - mk.s}s` : '';
-  return `<article class="cue ${pinned ? 'pinned' : ''}" data-ref="${esc(r.id)}" data-mode="${mode.id}">
-    <h3>${esc(r.title)}</h3>
-    <p class="scene">${esc(r.scene)}</p>
-    <div class="meta">${esc(r.id)} · <span class="${isDirect(r.status) ? 'status-direct' : ''}">${esc(r.status)}</span>${mk.s != null ? ` · from ${fromSec(mk.s)}` : ''}${mk.e != null ? ` to ${fromSec(mk.e)}` : ''}${len}</div>
-    <div class="acts">
-      ${r.yt ? `<button class="btn small" data-act="play">Play cue</button>` : ''}
-      <button class="btn small ghost" data-act="pin" aria-pressed="${pinned}">${pinned ? 'Pinned' : 'Pin to rotation'}</button>
-      <a class="mono" href="${esc(r.yt ? ytWatch(r.yt, mk.s) : r.search)}" target="_blank" rel="noopener">${r.yt ? 'Open on YouTube' : 'Search YouTube'}</a>
-    </div>
-    ${opts.marks || pinned ? `<div class="marks">Useful moment
-      <input aria-label="Start time (m:ss)" data-mark="s" placeholder="0:00" value="${fromSec(mk.s)}"> to
-      <input aria-label="End time (m:ss)" data-mark="e" placeholder="1:30" value="${fromSec(mk.e)}"></div>` : ''}
-    <div class="slot"></div>
-  </article>`;
-}
+/* ---------- plays and streaks ---------- */
+function plays(id, from, to = dayKey()) { let n = 0; for (const [k, d] of Object.entries(S.days)) if (k >= from && k <= to) n += (id ? d.plays?.[id] : Object.values(d.plays || {}).reduce((a, b) => a + b, 0)) || 0; return n; }
+function weekStart() { const d = logicalToday(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
+const monthStart = () => dayKey().slice(0, 8) + '01';
+function playStats(id) { return { day: plays(id, dayKey()), week: plays(id, weekStart()), month: plays(id, monthStart()), all: plays(id, '0000') }; }
+function activeOn(k, id) { const d = S.days[k]; if (!d) return false; if (id) return (d.plays?.[id] || 0) > 0; return Object.keys(d.blocks || {}).length > 0 || Object.values(d.plays || {}).some(n => n > 0); }
+function streak(id) { let n = 0, off = activeOn(dayKey(), id) ? 0 : -1; while (activeOn(dayKey(off), id)) { n++; off--; } return n; }
+function blockWeekPlays(m) { return m.refs.reduce((a, r) => a + plays(r.id, weekStart()), 0); }
+function addPlay(id) { const d = day(); d.plays ||= {}; d.plays[id] = (d.plays[id] || 0) + 1; save(); renderLeft(); renderRight(); renderPlayer(); if (UI.open) refreshRows(); }
 
-/* ---------- NOW ---------- */
-function renderNow() {
-  const live = currentMode();
-  const viewing = S.view ? byId(S.view) : null;
-  const m = viewing || live;
-  const t = nowMin();
-  if (!m) return renderSleep();
-  const isLive = m === live;
-  const nxt = !m.anytime ? nextMode(m) : null;
-  const left = isLive && nxt ? startOf(nxt) - t : null;
-  const day = today();
-  const status = day.blocks[m.id];
-  const ifthen = S.ifthen[m.id] || m.ifthen;
-  const pins = (S.pins[m.id] || []).map(id => m.refs.find(r => r.id === id)).filter(Boolean);
-  const suggestions = pins.length ? [] : m.refs.filter(r => isDirect(r.status) && r.yt).slice(0, 3);
-  const takes = Object.keys(day.blocks).length;
-  const fm = m.fm.map(n => LIB.fm.find(f => f.num === n)).filter(Boolean);
-  const seed = [...dayKey()].reduce((a, c) => a + c.charCodeAt(0), 0);
-  const tracks = fm.map((f, i) => [f, f.tracks[(seed + i * 7) % f.tracks.length]]);
-
-  return `
-  ${viewing && !isLive ? `<div class="viewing"><span class="mono muted">Looking at another block</span><button class="linkbtn" data-act="back-live">Back to now</button></div>` : ''}
-  <section class="slate" aria-label="Current block">
-    <div class="clapper" aria-hidden="true"></div>
-    <div class="slate-grid">
-      <div><div class="k">Scene</div><div class="v">${String(m.num).padStart(2, '0')}</div></div>
-      <div><div class="k">Call</div><div class="v">${m.anytime ? 'Any' : fmt(startOf(m)).replace(' ', '\u202f')}</div></div>
-      <div><div class="k">Take</div><div class="v">${takes + (status ? 0 : 1)}</div></div>
-    </div>
-    <div class="slate-title">
-      ${isLive ? `<span class="rec live">${left != null ? `Rolling · ${left} min left` : 'Rolling'}</span>` : ''}
-      <h1>${esc(m.name)}</h1>
-      <p class="state">${esc(m.state)}</p>
-    </div>
-  </section>
-
-  <div class="ifthen"><div contenteditable="true" spellcheck="true" data-edit="ifthen" data-mode="${m.id}" role="textbox" aria-label="Your if-then action for this block">${esc(ifthen)}</div></div>
-  <p class="hint">Your action for this block. Tap to rewrite it in your own words.</p>
-
-  <div class="outcome" role="group" aria-label="How did this block go">
-    <button class="btn" data-out="done" aria-pressed="${status === 'done'}">Done</button>
-    <button class="btn" data-out="min" aria-pressed="${status === 'min'}">Minimum version</button>
-    <button class="btn" data-out="rest" aria-pressed="${status === 'rest'}">Rested</button>
-  </div>
-  <p class="outcome-note">All three count. Rest is a real answer, not a miss.</p>
-
-  <h2>${pins.length ? 'Your cue' + (pins.length > 1 ? 's' : '') : 'Pick a cue (optional)'}</h2>
-  ${pins.length ? '' : `<p class="muted small">Pin one or two to make them your daily rotation for this block. Watch the moment, then go do the action.</p>`}
-  ${(pins.length ? pins : suggestions).map(r => cueCard(r, m)).join('')}
-  <p><a class="mono" href="#library" data-act="lib-mode" data-mode="${m.id}">All ${m.refs.length} cues for this block</a></p>
-
-  ${tracks.length ? `<h2>Soundtrack</h2>${tracks.map(([f, tr]) => `<div class="track"><span>${esc(tr.title.split(' — Original')[0])}<br><span class="mono muted">${esc(f.name)}</span></span><a class="mono" href="${esc(tr.yt ? ytWatch(tr.yt) : tr.search)}" target="_blank" rel="noopener">Listen</a></div>`).join('')}` : ''}
-
-  <div class="sheet">
-    <div class="row"><div class="k">What I do</div><div>${esc(m.do)}</div></div>
-    <div class="row"><div class="k">Dharma</div><div>${esc(m.dharma)}</div></div>
-    ${nxt ? `<div class="row"><div class="k">Next</div><div>${esc(nxt.name)} <span class="mono muted">at ${fmt(startOf(nxt))}</span></div></div>` : ''}
-    <div class="row"><div class="k">Any time</div><div><a href="#now" data-act="view" data-mode="m15">Emergency Aura</a> · <a href="#now" data-act="view" data-mode="m16">Calm &amp; Recharge</a> · <a href="#activate">On-demand modes</a></div></div>
-  </div>`;
-}
-function renderSleep() {
-  const t = nowMin(), first = scheduled()[0];
-  const mins = t >= SLEEP ? (1440 - t) + startOf(first) : startOf(first) - t;
-  return `<section class="slate"><div class="clapper" aria-hidden="true"></div>
-    <div class="slate-grid"><div><div class="k">Scene</div><div class="v">—</div></div><div><div class="k">Call</div><div class="v">11:30\u202fPM</div></div><div><div class="k">Wrap</div><div class="v">✓</div></div></div>
-    <div class="slate-title"><h1>Sleep</h1><p class="state">Recovery. Tomorrow opens with ${esc(first.name)} at ${fmt(startOf(first))}, in about ${Math.floor(mins / 60)} h ${mins % 60} min.</p></div></section>
-    <p class="muted">If you’re still up, End Credits takes two minutes: <a href="#wrap">answer three questions</a>, then put the phone down.</p>
-    <p class="muted small">Need something calm instead? <a href="#now" data-act="view" data-mode="m16">Calm &amp; Recharge</a>.</p>`;
-}
-
-/* ---------- DAY ---------- */
-function renderDay() {
-  const day = today(), live = currentMode();
-  const counts = { done: 0, min: 0, rest: 0 }; Object.values(day.blocks).forEach(v => counts[v]++);
+/* ---------- LEFT: timetable ---------- */
+function tally() { const v = Object.values(day().blocks); return { done: v.filter(x => x === 'done').length, min: v.filter(x => x === 'min').length, rest: v.filter(x => x === 'rest').length }; }
+function renderLeft() {
+  const live = currentMode(), t = tally(), st = streak(), pd = plays(null, dayKey());
   const row = m => {
-    const st = day.blocks[m.id];
-    return `<li class="${m === live ? 'current' : ''} ${m.kind}"><button data-act="view" data-mode="${m.id}">
-      <span class="t">${m.anytime ? 'Any' : fmt(startOf(m))}</span><span class="n">${esc(m.name)}</span>
-      <span class="s ${st || ''}">${st === 'done' ? 'Done' : st === 'min' ? 'Minimum' : st === 'rest' ? 'Rested' : m === live ? 'Now' : ''}</span></button></li>`;
+    const s = day().blocks[m.id];
+    return `<li class="${m === live ? 'now' : ''} ${UI.open === m.id && UI.view === 'block' ? 'sel' : ''}"><button data-go="${m.id}">${coverHTML(m)}
+      <span><span class="n">${esc(m.name)}</span><span class="sub">${m.anytime ? 'Any time' : fmt(startOf(m))} · ${m.refs.length} cues${m === live ? ' · now' : ''}</span></span>
+      <span class="st ${s || ''}">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></button></li>`;
   };
-  return `<h1 style="font-size:34px">Today</h1>
-  <p class="mono muted">${new Date(dayKey() + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-  <div class="tally"><span>Done ${counts.done}</span><span>Minimum ${counts.min}</span><span>Rested ${counts.rest}</span></div>
-  <ul class="tl">${scheduled().map(row).join('')}
-    <li><button disabled style="cursor:default"><span class="t">${fmt(SLEEP)}</span><span class="n">Sleep</span><span class="s"></span></button></li></ul>
-  <h2>Any time</h2>
-  <ul class="tl">${LIB.modes.filter(m => m.anytime).map(row).join('')}</ul>
-  <p class="muted small" style="margin-top:16px">Italic blocks are life, not work: no output expected. Tap any block to open it.</p>`;
+  let now = '';
+  if (live) { const n = nextMode(live), left = n ? startOf(n) - nowMin() : null;
+    now = `<button class="nowcard" data-go="${live.id}">${coverHTML(live)}<span><span class="rec live">Now${left != null ? ` · ${left} min left` : ''}</span><span class="n">${esc(live.name)}</span><span class="mono muted">${esc(S.ifthen[live.id] || live.ifthen)}</span></span></button>`;
+  } else { const f = scheduled()[0]; now = `<div class="nowcard">${coverHTML({ kind: 'rest', num: 'Zz' })}<span><span class="rec">Sleep</span><span class="n">Recovery</span><span class="mono muted">Tomorrow opens with ${esc(f.name)} at ${fmt(startOf(f))}.</span></span></div>`; }
+  $('#left').innerHTML = `<div class="tt-head"><h1>Today</h1>
+    <div class="mono muted">${logicalToday().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+    <div class="chips"><span class="chip streak">${st}-day streak</span><span class="chip">Done ${t.done}</span><span class="chip">Minimum ${t.min}</span><span class="chip">Rested ${t.rest}</span><span class="chip">${pd} play${pd === 1 ? '' : 's'} today</span></div></div>
+    ${now}
+    <div class="tt-sec">Timetable</div><ul class="tt">${scheduled().map(row).join('')}<li><button disabled style="cursor:default">${coverHTML({ kind: 'rest', num: 'Zz' })}<span><span class="n">Sleep</span><span class="sub">${fmt(SLEEP)}</span></span></button></li></ul>
+    <div class="tt-sec">Any time</div><ul class="tt">${LIB.modes.filter(m => m.anytime).map(row).join('')}${ACTMODES.map(row).join('')}</ul>`;
 }
 
-/* ---------- LIBRARY ---------- */
-const L = { q: '', mode: '', pinned: false, kind: 'scenes' };
-function renderLibrary() {
-  const opts = LIB.modes.map(m => `<option value="${m.id}" ${L.mode === m.id ? 'selected' : ''}>${String(m.num).padStart(2, '0')} ${esc(m.name)}</option>`).join('');
-  return `<h1 style="font-size:34px">Library</h1>
-  <p class="muted small">${LIB.modes.reduce((a, m) => a + m.refs.length, 0)} scenes and ${LIB.fm.reduce((a, f) => a + f.tracks.length, 0)} tracks. A menu, not a checklist: pin at most ${MAX_PINS} per block and mark the useful seconds.</p>
-  <div class="filters">
-    <input type="search" id="q" placeholder="Search film, scene or song" value="${esc(L.q)}" aria-label="Search the library">
-    <div class="seg" role="group" aria-label="Library section"><button data-kind="scenes" aria-pressed="${L.kind === 'scenes'}">Scenes</button><button data-kind="tracks" aria-pressed="${L.kind === 'tracks'}">Soundtracks</button></div>
-    ${L.kind === 'scenes' ? `<select id="mf" aria-label="Filter by block"><option value="">All blocks</option>${opts}</select>
-    <label class="check"><input type="checkbox" id="pf" ${L.pinned ? 'checked' : ''}> Pinned only</label>` : ''}
+/* ---------- MIDDLE ---------- */
+function trackRows(ids, opts = {}) {
+  return `<table class="tracks"><thead><tr><th class="num">#</th><th>Title</th>${opts.block ? '<th class="hide-s">Block</th>' : ''}<th class="hide-s">Match</th><th class="hide-s">This week</th><th class="hide-s">Moment</th><th><span class="sr" style="position:absolute;left:-999px">Pin</span></th></tr></thead><tbody>
+  ${ids.map((id, i) => { const { r, mode } = REF[id]; const mk = S.marks[id] || {}; const pinned = mode && (S.pins[mode.id] || []).includes(id);
+    return `<tr class="row ${UI.cur === id ? 'playing' : ''}" data-row="${id}"><td class="num">${i + 1}</td>
+      <td><button class="ttl" data-play="${id}" ${r.yt ? '' : 'disabled'} aria-label="Play ${esc(r.title)}: ${esc(r.scene)}">${thumbHTML(r, mode)}<span><span class="t1">${esc(r.title)}</span><span class="t2">${esc(r.scene)}</span></span></button></td>
+      ${opts.block ? `<td class="c hide-s">${mode ? esc(mode.name) : esc(REF[id].fm?.name || '')}</td>` : ''}
+      <td class="c hide-s ${isDirect(r.status) ? 'ok' : ''}">${esc((r.status || '').split(/[;/]/)[0])}</td>
+      <td class="c hide-s" data-wk="${id}">${plays(id, weekStart()) || '—'}</td>
+      <td class="c hide-s">${mk.s != null ? fromSec(mk.s) + (mk.e != null ? '–' + fromSec(mk.e) : '') : '—'}</td>
+      <td>${mode && REF[id].kind === 'scene' && !mode.act ? `<button class="pinbtn" data-pin="${id}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin to rotation'}" title="${pinned ? 'Pinned' : 'Pin to rotation'}">${ICON.pin}</button>` : ''}</td></tr>`; }).join('')}
+  </tbody></table>`;
+}
+function refreshRows() { document.querySelectorAll('.tracks tr.row').forEach(tr => { tr.classList.toggle('playing', tr.dataset.row === UI.cur); const w = $('[data-wk]', tr); if (w) w.textContent = plays(w.dataset.wk, weekStart()) || '—'; }); }
+
+function renderMid() {
+  const mid = $('#mid');
+  if (UI.view === 'library') return mid.innerHTML = renderLibrary();
+  if (UI.view === 'activate') return mid.innerHTML = renderActivate();
+  const m = byId(UI.open); if (!m) return mid.innerHTML = '';
+  const live = currentMode(), isLive = m === live, n = !m.anytime ? nextMode(m) : null;
+  const end = n ? startOf(n) : (m.anytime ? null : SLEEP), left = isLive && end ? end - nowMin() : null;
+  const st = day().blocks[m.id], q = queueFor(m);
+  const fm = (m.fm || []).map(k => LIB.fm.find(f => f.num === k)).filter(Boolean);
+  mid.style.setProperty('--tint', TINT[m.kind] || TINT.work);
+  mid.innerHTML = `<button class="btn back" data-act="home">${ICON.back} Today</button>
+  <section class="hero">${coverHTML(m)}<div>
+    <div class="kick">${isLive ? `<span class="rec live">Now${left != null ? ` · ${left} min left` : ''}</span> · ` : ''}Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(startOf(m)) + (end ? '–' + fmt(end) : '')}</div>
+    <h1>${esc(m.name)}</h1><p class="state">${esc(m.state)}</p>
+    <div class="meta">${m.refs.length} cues · ${(S.pins[m.id] || []).length} pinned · ${blockWeekPlays(m)} plays this week</div></div></section>
+  <div class="actions">
+    <button class="bigplay" data-act="play-block" aria-label="Play ${esc(m.name)} cues">${ICON.play}</button>
+    <button class="ghosticon" data-act="shuffle-block" aria-label="Play a random cue" title="Random cue">${ICON.shuffle}</button>
+    ${m.act ? '' : `<div class="seg" role="group" aria-label="How did this block go">
+      <button data-out="done" aria-pressed="${st === 'done'}">Done</button><button data-out="min" aria-pressed="${st === 'min'}">Minimum</button><button data-out="rest" aria-pressed="${st === 'rest'}">Rested</button></div>`}
+    <button class="ghosticon" data-act="share-block" aria-label="Share this block" title="Share this block">${ICON.share}</button>
   </div>
-  <div id="results"></div>`;
+  <div class="ifthen"><div contenteditable="true" data-edit="ifthen" data-mode="${m.id}" role="textbox" aria-label="Your action for this block">${esc(S.ifthen[m.id] || m.ifthen)}</div></div>
+  <p class="hint">Your action for this block. Tap to rewrite it. Watch a cue if it helps, then do this.</p>
+  ${m.act ? actBody(m.act) : ''}
+  <div class="tbl">${q.length ? trackRows(q) : '<p class="empty">No playable cues here.</p>'}</div>
+  ${fm.length ? `<h2 class="sect">Soundtrack</h2><div class="tbl">${trackRows(fm.flatMap(f => f.tracks.filter(t => t.yt).slice(0, 6).map(t => t.id)))}</div>` : ''}
+  ${m.do ? `<div class="about"><div><span class="k">What I do</span><span>${esc(m.do)}</span></div><div><span class="k">Dharma</span><span>${esc(m.dharma)}</span></div>${n ? `<div><span class="k">Next</span><span>${esc(n.name)} <span class="mono muted">at ${fmt(startOf(n))}</span></span></div>` : ''}</div>` : ''}`;
 }
-function renderResults() {
-  const q = L.q.toLowerCase().trim(), box = $('#results'); if (!box) return;
-  if (L.kind === 'tracks') {
-    const groups = LIB.fm.map(f => [f, f.tracks.filter(t => !q || (t.title + f.name).toLowerCase().includes(q))]).filter(([, t]) => t.length);
-    box.innerHTML = groups.map(([f, ts]) => `<h2>${esc(f.name)}</h2>${ts.map(t => `<div class="track"><span>${esc(t.title)}<br><span class="mono muted">${esc(t.id)} · ${esc(t.status)}</span></span><a class="mono" href="${esc(t.yt ? ytWatch(t.yt) : t.search)}" target="_blank" rel="noopener">Listen</a></div>`).join('')}`).join('') || `<p class="muted">No tracks match “${esc(L.q)}”. Try a composer or film.</p>`;
-    return;
-  }
-  let n = 0, html = '';
-  for (const m of LIB.modes) {
-    if (L.mode && m.id !== L.mode) continue;
-    const pins = S.pins[m.id] || [];
-    const rs = m.refs.filter(r => (!L.pinned || pins.includes(r.id)) && (!q || (r.title + ' ' + r.scene).toLowerCase().includes(q)));
-    if (!rs.length) continue;
-    n += rs.length;
-    html += `<h2>${String(m.num).padStart(2, '0')} ${esc(m.name)} <span class="mono muted">${m.anytime ? 'Any time' : fmt(startOf(m))}</span></h2>` + rs.map(r => cueCard(r, m)).join('');
-  }
-  box.innerHTML = `<p class="count">${n} result${n === 1 ? '' : 's'}</p>` + (html || `<p class="muted">Nothing matches. ${L.pinned ? 'You haven’t pinned anything here yet: turn off “Pinned only”.' : 'Try a film title or a word like “realization”.'}</p>`);
+function renderLibrary() {
+  const q = UI.q.toLowerCase().trim();
+  if (!q) return `<section class="hero"><div><div class="kick">Library</div><h1>Search</h1><p class="state">${Object.values(REF).filter(x => x.kind === 'scene').length} scenes and ${LIB.fm.reduce((a, f) => a + f.tracks.length, 0)} songs. Type a film, a scene or a word like “realization”.</p></div></section>`;
+  const words = q.split(/\s+/);
+  const hit = x => { const s = (x.r.title + ' ' + x.r.scene + ' ' + (x.mode?.name || '')).toLowerCase(); return words.every(w => s.includes(w)); };
+  const sc = Object.keys(REF).filter(id => REF[id].kind === 'scene' && REF[id].r.yt && hit(REF[id]));
+  const tr = Object.keys(REF).filter(id => REF[id].kind === 'track' && REF[id].r.yt && hit(REF[id]));
+  return `<section class="hero"><div><div class="kick">Library</div><h1>“${esc(UI.q)}”</h1><p class="meta">${sc.length} scene${sc.length === 1 ? '' : 's'} · ${tr.length} song${tr.length === 1 ? '' : 's'}</p></div></section>
+    ${sc.length ? `<h2 class="sect">Scenes</h2><div class="tbl">${trackRows(sc.slice(0, 80), { block: true })}</div>` : ''}
+    ${tr.length ? `<h2 class="sect">Songs</h2><div class="tbl">${trackRows(tr.slice(0, 60), { block: true })}</div>` : ''}
+    ${!sc.length && !tr.length ? `<p class="note muted">Nothing matches. Try a film title, a composer, or fewer words.</p>` : ''}`;
 }
-
-/* ---------- ACTIVATE ---------- */
-const A = { sort: {} };
-function actRefs(mode) {
-  return mode.refs.map((r, i) => `<article class="cue"><h3>${esc(r.title)}</h3><p class="scene">${esc(r.scene)}</p>
-    <div class="acts"><a class="mono" href="${ytWatch(r.yt)}" target="_blank" rel="noopener">Open on YouTube</a></div></article>`).join('');
+function actBody(a) {
+  let b = '<div class="note">';
+  if (a.sort) { const pick = UI.sort[a.id]; b += `<h3 class="sect" style="margin:16px 0 8px">${esc(a.sort.question)}</h3><div class="sorter">${a.sort.options.map((o, i) => `<button class="btn" data-sort="${a.id}" data-i="${i}" aria-pressed="${pick === i}">${esc(o.label)}</button>`).join('')}</div>`;
+    if (pick != null) { const o = a.sort.options[pick]; b += `<div class="answer"><strong>${esc(o.means)}.</strong> ${esc(o.do)}</div>`; }
+    b += `<p class="mono muted">${esc(a.guard)}</p>`; }
+  if (a.table) b += `<table class="plain"><thead><tr>${a.tableHead.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${a.table.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  if (a.steps) b += `<ol>${a.steps.map(([k, v]) => `<li><strong>${esc(k)}.</strong> ${esc(v)}</li>`).join('')}</ol>`;
+  return b + '</div>';
 }
 function renderActivate() {
-  const blocks = ACT.modes.map(m => {
-    let body = `<blockquote>${esc(m.line)}</blockquote>`;
-    if (m.sort) {
-      const pick = A.sort[m.id];
-      body += `<h3>${esc(m.sort.question)}</h3><div class="sorter">${m.sort.options.map((o, i) => `<button class="btn" data-sort="${m.id}" data-i="${i}" aria-pressed="${pick === i}">${esc(o.label)}</button>`).join('')}</div>`;
-      if (pick != null) { const o = m.sort.options[pick]; body += `<div class="answer"><strong>${esc(o.means)}.</strong> ${esc(o.do)}</div>`; }
-      body += `<p class="muted small">${esc(m.guard)}</p>`;
-    }
-    if (m.table) body += `<table><thead><tr>${m.tableHead.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${m.table.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    if (m.steps) body += `<ol class="steps">${m.steps.map(([k, v]) => `<li><strong>${esc(k)}.</strong> ${esc(v)}</li>`).join('')}</ol>`;
-    body += `<h3 style="margin-top:18px">Cues</h3>` + actRefs(m);
-    return `<details ${A.open === m.id ? 'open' : ''} data-d="${m.id}"><summary><div><h2>${esc(m.name)}</h2><div class="when">${esc(m.when)}</div></div></summary>${body}</details>`;
-  }).join('');
-  return `<h1 style="font-size:34px">Activate</h1>
-  <p class="muted small">Modes you switch into when the moment asks for it, not on a clock. Use one, act, then return to calm.</p>
-  <p style="margin:18px 0 8px"><button class="btn" data-act="view" data-mode="m15">Open Emergency Aura</button> <button class="btn" data-act="view" data-mode="m16">Open Calm &amp; Recharge</button></p>
-  ${blocks}
-  <details data-d="nav"><summary><div><h2>Navigation loop</h2><div class="when">For a decision, a rejection or a crossroads.</div></div></summary>
+  return `<section class="hero" style="--tint:${TINT.anytime}"><div><div class="kick">Any time</div><h1>Activate</h1><p class="state">Switch in when the moment asks for it, act, then return to calm.</p></div></section>
+  <div class="tbl"><ul class="tt">${[...LIB.modes.filter(m => m.anytime), ...ACTMODES].map(m => `<li><button data-go="${m.id}">${coverHTML(m)}<span><span class="n">${esc(m.name)}</span><span class="sub">${esc(m.state)}</span></span></button></li>`).join('')}</ul></div>
+  <details class="ad" open><summary><div><h2>Navigation loop</h2><div class="when">For a decision, a rejection or a crossroads.</div></div></summary>
     <ol class="loop">${ACT.loop.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
-    <h3 style="margin-top:16px">Gita anchors</h3>
-    <table><tbody>${ACT.gita.map(([v, t]) => `<tr><td class="mono" style="width:70px">${esc(v)}</td><td>${esc(t)}</td></tr>`).join('')}</tbody></table>
-    <p class="muted small">Personal paraphrases, not quotations. Read the verses in context.</p>
-    <h3 style="margin-top:16px">Same person, appropriate response</h3>
-    <table><thead><tr><th>Inspiration</th><th>When</th><th>Response</th></tr></thead><tbody>${ACT.avatars.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-  </details>`;
+    <table class="plain"><thead><tr><th>Gita</th><th>Practical navigation</th></tr></thead><tbody>${ACT.gita.map(([v, t]) => `<tr><td class="mono">${esc(v)}</td><td>${esc(t)}</td></tr>`).join('')}</tbody></table>
+    <p class="mono muted">Personal paraphrases, not quotations.</p></details>
+  <details class="ad"><summary><div><h2>Same person, appropriate response</h2><div class="when">Avatar-inspired ways to respond.</div></div></summary>
+    <table class="plain"><thead><tr><th>Inspiration</th><th>When</th><th>Response</th></tr></thead><tbody>${ACT.avatars.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
 }
 
-/* ---------- WRAP ---------- */
-function cueStats() {
-  const st = {};
-  for (const d of Object.values(S.days)) for (const c of d.cues || []) { (st[c.ref] ||= { y: 0, n: 0 }); c.helped ? st[c.ref].y++ : st[c.ref].n++; }
-  return Object.entries(st).sort((a, b) => (b[1].y - b[1].n) - (a[1].y - a[1].n));
+/* ---------- RIGHT: now playing ---------- */
+function renderRightShell() {
+  $('#right').innerHTML = `<div class="rp"><div class="rp-top"><h2 id="rp-title">Now playing</h2><button class="ghosticon" data-act="panel" aria-label="Close panel">${ICON.x}</button></div>
+    <div class="video" id="video"><div class="ph" id="ph">Pick a cue to preview it here.</div><div id="yt" hidden></div></div><div id="rp-info"></div></div>`;
 }
-function renderWrap() {
-  const day = today(), c = day.credits || {};
-  const keys = Object.keys(S.days).sort().reverse().slice(0, 14);
-  const stats = cueStats();
-  return `<h1 style="font-size:34px">End credits</h1>
-  <p class="muted small">Two minutes, then sleep. Short answers are fine.</p>
-  <label class="q" for="c1">What did I develop today?</label><textarea id="c1" data-credit="developed">${esc(c.developed)}</textarea>
-  <label class="q" for="c2">What did I discover?</label><textarea id="c2" data-credit="discovered">${esc(c.discovered)}</textarea>
-  <label class="q" for="c3">What should I do next?</label><textarea id="c3" data-credit="next">${esc(c.next)}</textarea>
-  <p class="mono muted" style="margin-top:6px">Saves as you type.</p>
-
-  <h2>Which cues actually help</h2>
-  ${stats.length ? `<table><thead><tr><th>Cue</th><th>Helped</th><th>Didn’t</th></tr></thead><tbody>${stats.slice(0, 12).map(([id, v]) => { const [r] = refById(id); return `<tr><td>${esc(r ? r.title + ' — ' + r.scene : id)}</td><td class="mono">${v.y}</td><td class="mono">${v.n}</td></tr>`; }).join('')}</tbody></table>
-  <p class="muted small">Unpin cues that keep scoring “didn’t”. Over time a cue should become optional.</p>` : `<p class="muted">After you play a cue, answer “Did it help?”. Your results show up here.</p>`}
-
-  <h2>Last 14 days</h2>
-  ${keys.length ? `<ul class="history">${keys.map(k => { const d = S.days[k], v = Object.values(d.blocks || {}); const n = s => v.filter(x => x === s).length;
-    return `<li><div class="d">${new Date(k + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })} · done ${n('done')} · minimum ${n('min')} · rested ${n('rest')}</div>${d.credits?.next ? `<div class="small">Next: ${esc(d.credits.next)}</div>` : ''}</li>`; }).join('')}</ul>` : `<p class="muted">Nothing logged yet. Mark a block on the Now tab to start.</p>`}
-
-  <h2>Settings</h2>
-  <details data-d="times"><summary><div><h3>Block start times</h3><div class="when">Your V6 canon. Change only if your day really changed.</div></div></summary>
-    <div class="timeset">${scheduled().map(m => `<label for="t-${m.id}">${esc(m.name)}${m.num === 12 ? ' <span class="mono muted">(estimate)</span>' : ''}</label><input type="time" id="t-${m.id}" data-time="${m.id}" value="${String(Math.floor(startOf(m) / 60)).padStart(2, '0')}:${String(startOf(m) % 60).padStart(2, '0')}">`).join('')}</div>
-    <p class="muted small" style="margin-top:10px">“After gym” has no fixed time in V6; it starts at 8:00 PM here as an estimate.</p>
-    <div class="tools"><button class="btn small ghost" data-act="reset-times">Restore V6 times</button></div>
-  </details>
-  <details data-d="data"><summary><div><h3>Your data</h3><div class="when">Stored on this device only, until sync arrives.</div></div></summary>
-    <div class="tools"><button class="btn small" data-act="export">Download backup</button>
-    <label class="btn small ghost" style="display:inline-grid;place-items:center">Restore backup<input type="file" accept="application/json" data-act="import" hidden></label>
-    <button class="btn small ghost" data-act="wipe">Erase everything</button></div>
-  </details>`;
+function renderRight() {
+  const info = $('#rp-info'); if (!info) return;
+  const m = UI.cur ? REF[UI.cur].mode : byId(UI.open);
+  $('#rp-title').textContent = m ? m.name : (REF[UI.cur]?.fm?.name || 'Now playing');
+  if (!UI.cur) {
+    const st = streak();
+    info.innerHTML = `<div class="card"><h4>Your week</h4>${weekGrid()}<div class="streakline">${st}-day streak · ${plays(null, weekStart())} plays this week</div></div>
+      ${m && m.do ? `<div class="card"><h4>About this block</h4><p style="margin:0 0 8px">${esc(m.do)}</p><p class="muted" style="margin:0">${esc(m.dharma)}</p></div>` : ''}`;
+    return;
+  }
+  const { r, mode } = REF[UI.cur], ps = playStats(UI.cur), mk = S.marks[UI.cur] || {}, rs = streak(UI.cur);
+  const helped = Object.values(S.days).flatMap(d => d.cues || []).filter(c => c.ref === UI.cur);
+  const pinned = mode && (S.pins[mode.id] || []).includes(UI.cur);
+  info.innerHTML = `<h3>${esc(r.title)}</h3><p class="scene">${esc(r.scene)}</p>
+    <div class="row2">${mode && !mode.act && REF[UI.cur].kind === 'scene' ? `<button class="btn" data-pin="${UI.cur}" aria-pressed="${!!pinned}">${pinned ? 'Pinned' : 'Pin to rotation'}</button>` : ''}
+      <a class="btn" href="${ytWatch(r.yt, mk.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}">Open on YouTube</a></div>
+    <div class="card"><h4>Plays</h4><div class="stats"><div><b>${ps.day}</b><span>Today</span></div><div><b>${ps.week}</b><span>Week</span></div><div><b>${ps.month}</b><span>Month</span></div><div><b>${ps.all}</b><span>All time</span></div></div>
+      ${weekGrid(UI.cur)}<div class="streakline">${rs ? `${rs}-day streak on this cue` : 'No streak on this cue yet'}</div></div>
+    <div class="card"><h4>Useful moment</h4><div class="marks">From <input aria-label="Start (m:ss)" data-mark="s" placeholder="0:00" value="${fromSec(mk.s)}"> to <input aria-label="End (m:ss)" data-mark="e" placeholder="1:30" value="${fromSec(mk.e)}">
+      <button class="btn" data-act="mark-now">Set start here</button></div><p class="mono muted" style="margin:8px 0 0">Plays start and stop at these marks. Aim for 5–90 seconds.</p></div>
+    <div class="card"><h4>Did it help you start?</h4><div class="row2"><button class="btn" data-helped="1">Yes</button><button class="btn" data-helped="0">Not really</button>
+      <span class="mono muted">${helped.filter(c => c.helped).length} yes · ${helped.filter(c => !c.helped).length} no</span></div></div>
+    ${mode && (mode.do || mode.ifthen) ? `<div class="card"><h4>Then do this</h4><p style="margin:0">${esc(S.ifthen[mode.id] || mode.ifthen)}</p></div>` : ''}`;
+}
+function weekGrid(id) {
+  const ws = weekStart(), d0 = new Date(ws + 'T12:00'); let h = '<div class="week">';
+  for (let i = 0; i < 7; i++) { const d = new Date(d0); d.setDate(d0.getDate() + i); const k = ymd(d); h += `<i class="${activeOn(k, id) ? 'on' : ''}" title="${k}">${'MTWTFSS'[i]}</i>`; }
+  return h + '</div>';
 }
 
-/* ---------- router ---------- */
-const VIEWS = { now: renderNow, day: renderDay, library: renderLibrary, activate: renderActivate, wrap: renderWrap };
-function route() {
-  const tab = (location.hash.slice(1) || 'now');
-  const fn = VIEWS[tab] || renderNow;
-  $('#view').innerHTML = fn();
-  document.querySelectorAll('.tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  if (tab === 'library') renderResults();
-  document.title = (tab === 'now' ? (currentMode()?.name || 'Sleep') : tab[0].toUpperCase() + tab.slice(1)) + ' · Superstar Patterns';
+/* ---------- PLAYER ---------- */
+function renderPlayer() {
+  const cur = UI.cur && REF[UI.cur], m = cur?.mode || byId(UI.open) || currentMode();
+  const pinned = cur && cur.mode && (S.pins[cur.mode.id] || []).includes(UI.cur);
+  $('#player').innerHTML = `<div class="np">${cur ? thumbHTML(cur.r, cur.mode) : coverHTML(m || { kind: 'rest', num: 'Zz' }, '48px')}
+      <button class="open" data-act="panel-open"><span class="t1">${cur ? esc(cur.r.title) : m ? esc(m.name) : 'Sleep'}</span><span class="t2">${cur ? esc(cur.r.scene) : m ? 'Press play for a cue' : 'Recovery'}</span></button>
+      ${cur && cur.mode && cur.kind === 'scene' && !cur.mode.act ? `<button class="pinbtn" data-pin="${UI.cur}" aria-pressed="${!!pinned}" aria-label="${pinned ? 'Unpin' : 'Pin'}">${ICON.pin}</button>` : ''}</div>
+    <div class="ctrl"><div class="btns">
+      <button class="ghosticon side" data-act="shuffle" aria-pressed="${UI.shuffle}" aria-label="Shuffle">${ICON.shuffle}</button>
+      <button class="ghosticon" data-act="prev" aria-label="Previous cue">${ICON.prev}</button>
+      <button class="pp" data-act="toggle" aria-label="${YT.playing ? 'Pause' : 'Play'}">${YT.playing ? ICON.pause : ICON.play}</button>
+      <button class="ghosticon" data-act="next" aria-label="Next cue">${ICON.next}</button>
+      <button class="ghosticon side" data-act="repeat" aria-pressed="${UI.repeat}" aria-label="Repeat the moment">${ICON.repeat}</button></div>
+      <div class="bar"><span id="t0">0:00</span><span class="track"><span class="fill" id="fill"></span></span><span id="t1">${cur && S.marks[UI.cur]?.e != null ? fromSec(S.marks[UI.cur].e - (S.marks[UI.cur].s || 0)) : '0:00'}</span></div></div>
+    <div class="pr"><span class="mono muted">${cur ? playStats(UI.cur).week + ' this week' : ''}</span>
+      ${cur ? `<a class="ghosticon" href="${ytWatch(cur.r.yt, S.marks[UI.cur]?.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}" aria-label="Open on YouTube">${ICON.ext}</a>` : ''}
+      <button class="ghosticon" data-act="panel" aria-pressed="${UI.right}" aria-label="Now playing panel">${ICON.panel}</button></div>`;
+}
+
+/* ---------- YouTube ---------- */
+const YT = { api: null, player: null, ready: false, playing: false, counted: false, failed: false, loading: false };
+function loadYT() {
+  if (YT.api || YT.loading) return; YT.loading = true;
+  window.onYouTubeIframeAPIReady = () => { YT.api = window.YT; YT.loading = false; if (UI.cur) startCue(UI.cur, true); };
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { YT.failed = true; YT.loading = false; showFallback(); };
+  document.head.appendChild(s);
+  setTimeout(() => { if (!YT.api) { YT.failed = true; showFallback(); } }, 6000);
+}
+function showFallback() {
+  if (!UI.cur || YT.api) return; const { r } = REF[UI.cur];
+  $('#yt').hidden = true; const ph = $('#ph'); ph.hidden = false;
+  ph.innerHTML = `<span>The preview can’t load here.<br><a href="${ytWatch(r.yt, S.marks[UI.cur]?.s)}" target="_blank" rel="noopener" data-ytlink="${UI.cur}">Open this cue on YouTube</a></span>`;
+}
+function startCue(id, autoplay = true) {
+  UI.cur = id; YT.counted = false; const { r, mode } = REF[id];
+  if (mode && !UI.open) openBlock(mode.id, false);
+  if (window.matchMedia('(max-width: 1099px)').matches) setRight(true);
+  renderRight(); renderPlayer(); refreshRows();
+  const mk = S.marks[id] || {};
+  if (!YT.api) { $('#ph').hidden = false; $('#ph').textContent = 'Loading preview…'; loadYT(); if (YT.failed) showFallback(); return; }
+  $('#ph').hidden = true; $('#yt').hidden = false;
+  const opts = { videoId: r.yt, startSeconds: mk.s || 0, ...(mk.e ? { endSeconds: mk.e } : {}) };
+  if (YT.player && YT.ready) { autoplay ? YT.player.loadVideoById(opts) : YT.player.cueVideoById(opts); return; }
+  YT.player = new YT.api.Player('yt', { videoId: r.yt, playerVars: { autoplay: autoplay ? 1 : 0, rel: 0, playsinline: 1, modestbranding: 1, start: mk.s || 0, ...(mk.e ? { end: mk.e } : {}) },
+    events: { onReady: () => { YT.ready = true; }, onStateChange: onState, onError: () => toast('This video can’t play here. Try Open on YouTube.') } });
+}
+function onState(e) {
+  const S_ = YT.api.PlayerState;
+  YT.playing = e.data === S_.PLAYING; renderPlayerButton();
+  if (e.data === S_.PLAYING && !YT.counted) { YT.counted = true; addPlay(UI.cur); }
+  if (e.data === S_.ENDED) {
+    const mk = S.marks[UI.cur] || {};
+    if (UI.repeat) { YT.counted = false; YT.player.seekTo(mk.s || 0, true); YT.player.playVideo(); return; }
+    const m = REF[UI.cur].mode; if (m) toast('Now: ' + (S.ifthen[m.id] || m.ifthen));
+  }
+}
+function renderPlayerButton() { const b = $('.pp'); if (b) { b.innerHTML = YT.playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', YT.playing ? 'Pause' : 'Play'); } }
+setInterval(() => {
+  if (!YT.player || !YT.ready || !UI.cur || typeof YT.player.getCurrentTime !== 'function') return;
+  const mk = S.marks[UI.cur] || {}, t = YT.player.getCurrentTime() || 0, dur = YT.player.getDuration() || 0;
+  const s = mk.s || 0, e = mk.e || dur, len = Math.max(1, e - s);
+  const f = $('#fill'); if (f) f.style.width = Math.min(100, Math.max(0, (t - s) / len * 100)) + '%';
+  const a = $('#t0'), b = $('#t1'); if (a) a.textContent = fromSec(Math.max(0, t - s)); if (b && e) b.textContent = fromSec(len);
+}, 500);
+function step(dir) {
+  const m = (UI.cur && REF[UI.cur].mode) || byId(UI.open) || currentMode(); if (!m) return;
+  const q = UI.cur && REF[UI.cur].kind === 'track' ? REF[UI.cur].fm.tracks.filter(t => t.yt).map(t => t.id) : queueFor(m); if (!q.length) return;
+  let i = q.indexOf(UI.cur);
+  i = UI.shuffle ? Math.floor(Math.random() * q.length) : (i + dir + q.length) % q.length;
+  startCue(q[i]);
+}
+
+/* ---------- open / close ---------- */
+function setRight(on) { UI.right = on; $('#app').dataset.right = on; }
+function openBlock(id, push = true) {
+  UI.open = id; UI.view = 'block'; $('#app').dataset.open = 'true';
+  if (push && location.hash !== '#' + id) history.pushState(null, '', '#' + id);
+  renderLeft(); renderMid(); renderRight(); renderPlayer(); $('#mid').scrollTop = 0;
+}
+function goHome(push = true) {
+  UI.open = null; UI.view = 'block'; $('#app').dataset.open = 'false';
+  if (push && location.hash) history.pushState(null, '', location.pathname + location.search);
+  renderLeft(); renderPlayer();
+}
+function showView(v) { UI.view = v; if (!UI.open) UI.open = currentMode()?.id || 'm16'; $('#app').dataset.open = 'true'; renderLeft(); renderMid(); $('#mid').scrollTop = 0; }
+
+/* ---------- share (card + read-only link) ---------- */
+const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
+function shareURL(payload) { return location.origin + location.pathname + '?s=' + b64(payload); }
+function dayPayload() { const top = Object.entries(day().plays || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => { const r = REF[id]?.r; return r ? [r.title, r.scene, r.yt] : null; }).filter(Boolean);
+  return { v: 1, t: 'day', d: dayKey(), b: day().blocks, p: plays(null, dayKey()), s: streak(), c: top }; }
+function blockPayload(m) { const ids = (S.pins[m.id] || []).length ? S.pins[m.id] : queueFor(m).slice(0, 3);
+  return { v: 1, t: 'block', m: m.id, f: S.ifthen[m.id] || m.ifthen, c: ids.map(id => { const r = REF[id].r, mk = S.marks[id] || {}; return [r.title, r.scene, r.yt, mk.s ?? null, mk.e ?? null]; }) }; }
+let cardStyle = 'slate';
+async function drawCard(cv) {
+  try { await document.fonts.ready; } catch (e) {}
+  const W = 1080, H = 1350, x = cv.getContext('2d'); cv.width = W; cv.height = H;
+  const ink = '#15171C', bg = cardStyle === 'slate' ? '#FFFFFF' : '#FFE55A';
+  x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  // clapper band
+  x.save(); x.beginPath(); x.rect(60, 60, W - 120, 90); x.clip(); x.fillStyle = bg; x.fillRect(60, 60, W - 120, 90); x.fillStyle = ink;
+  for (let i = -200; i < W; i += 110) { x.beginPath(); x.moveTo(i, 150); x.lineTo(i + 55, 150); x.lineTo(i + 125, 60); x.lineTo(i + 70, 60); x.fill(); }
+  x.restore(); x.lineWidth = 6; x.strokeStyle = ink; x.strokeRect(60, 60, W - 120, H - 120); x.beginPath(); x.moveTo(60, 150); x.lineTo(W - 60, 150); x.stroke();
+  const t = tally(), st = streak(), pd = plays(null, dayKey());
+  x.fillStyle = ink; x.font = '500 30px "JetBrains Mono", monospace';
+  x.fillText(logicalToday().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), 110, 230);
+  x.font = '700 200px Fraunces, Georgia, serif'; x.fillText(String(st), 104, 450);
+  x.font = '600 58px Fraunces, Georgia, serif'; x.fillText(st === 1 ? 'day streak' : 'day streak', 110 + x.measureText('').width, 530);
+  const rows = [['Done', t.done], ['Minimum version', t.min], ['Rested', t.rest], ['Cues played', pd]];
+  rows.forEach(([k, v], i) => { const y = 660 + i * 92; x.font = '500 44px Fraunces, Georgia, serif'; x.fillText(k, 110, y); x.font = '700 50px "JetBrains Mono", monospace'; const w = x.measureText(String(v)).width; x.fillText(String(v), W - 110 - w, y); x.fillRect(110, y + 26, W - 220, 2); });
+  // week strip
+  const ws = new Date(weekStart() + 'T12:00'), sz = 96, gap = 20, x0 = 110;
+  for (let i = 0; i < 7; i++) { const d = new Date(ws); d.setDate(ws.getDate() + i); const on = activeOn(ymd(d)); const px = x0 + i * (sz + gap);
+    x.fillStyle = on ? ink : bg; x.fillRect(px, 1040, sz, sz); x.strokeStyle = ink; x.lineWidth = 3; x.strokeRect(px, 1040, sz, sz);
+    x.fillStyle = on ? bg : ink; x.font = '500 30px "JetBrains Mono", monospace'; x.fillText('MTWTFSS'[i], px + 38, 1100); }
+  x.fillStyle = ink; x.font = '500 28px "JetBrains Mono", monospace'; x.fillText('Superstar Patterns · I am already him', 110, 1225);
+}
+function openShare(kind) {
+  const m = kind === 'block' ? byId(UI.open) : null;
+  const url = shareURL(m ? blockPayload(m) : dayPayload());
+  const sandboxed = /claude\.(ai|site)|claudeusercontent/.test(location.hostname);
+  dialog(`<button class="ghosticon dlg-x" data-act="dlg-close" aria-label="Close">${ICON.x}</button>
+    <h2>${m ? 'Share ' + esc(m.name) : 'Share today'}</h2>
+    <p class="muted" style="margin:0">${m ? 'A read-only link to this block, your action and its pinned cues.' : 'A picture of your day with counts only, and a read-only link. Nothing you wrote in notes is included.'}</p>
+    ${m ? '' : `<canvas id="card" width="1080" height="1350" aria-label="Share card preview"></canvas>
+      <div class="styles"><button class="btn" data-style="slate" aria-pressed="${cardStyle === 'slate'}">Slate</button><button class="btn" data-style="hi" aria-pressed="${cardStyle === 'hi'}">Highlighter</button></div>
+      <div class="row2" style="margin-top:12px"><button class="btn solid" data-act="card-share">Share picture</button><button class="btn" data-act="card-save">Save picture</button></div>`}
+    <h3>Link</h3><div class="row2"><input readonly value="${esc(url)}" style="flex:1;border:1px solid var(--rule);border-radius:6px;padding:9px 10px;font:400 12px var(--mono)" aria-label="Share link" id="share-url">
+      <button class="btn solid" data-act="copy-link">Copy</button></div>
+    ${sandboxed ? '<p class="mono muted" style="margin-top:8px">Links open properly once the app runs on GitHub Pages. Downloads and the share sheet also work there.</p>' : ''}`);
+  if (!m) drawCard($('#card'));
+}
+function dialog(html) { $('#dlg-body').innerHTML = html; const d = $('#dlg'); if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } } }
+
+function renderShared(p) {
+  document.body.classList.add('share-mode'); $('#app').hidden = true; const box = $('#shared'); box.hidden = false;
+  const cue = c => `<li>${c[2] ? `<img class="thumb" src="${thumb(c[2])}" alt="" data-fallback="">` : ''}<span><span class="n">${esc(c[0])}</span><span class="sub">${esc(c[1])}</span></span>${c[2] ? `<a class="btn" style="margin-left:auto" href="${ytWatch(c[2], c[3])}" target="_blank" rel="noopener">Watch</a>` : ''}</li>`;
+  let h = '';
+  if (p.t === 'block') { const m = byId(p.m);
+    h = `<div style="display:flex;gap:18px;align-items:flex-end">${coverHTML(m, '120px')}<div><div class="kick mono">Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(m.start)}</div><h1>${esc(m.name)}</h1><p class="muted" style="margin:0">${esc(m.state)}</p></div></div>
+      <div class="ifthen" style="margin:22px 0"><div>${esc(p.f)}</div></div><ul class="tt">${(p.c || []).map(cue).join('')}</ul>`;
+  } else { const v = Object.values(p.b || {});
+    h = `<div class="mono muted">${esc(new Date(p.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${p.s}-day streak</h1>
+      <div class="chips"><span class="chip">Done ${v.filter(x => x === 'done').length}</span><span class="chip">Minimum ${v.filter(x => x === 'min').length}</span><span class="chip">Rested ${v.filter(x => x === 'rest').length}</span><span class="chip">${p.p} cues played</span></div>
+      <ul class="tt" style="margin-top:18px">${LIB.modes.filter(m => !m.anytime).map(m => { const s = p.b[m.id]; return `<li>${coverHTML(m, '44px')}<span><span class="n">${esc(m.name)}</span><span class="sub">${fmt(m.start)}</span></span><span class="st ${s || ''}" style="margin-left:auto">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></li>`; }).join('')}</ul>
+      ${(p.c || []).length ? `<h2 class="sect" style="margin:24px 0 8px">Most played cues</h2><ul class="tt">${p.c.map(cue).join('')}</ul>` : ''}`; }
+  box.innerHTML = `<div class="shared">${h}<p style="margin-top:28px"><a class="btn" href="${location.pathname}">Open my own call sheet</a></p></div>`;
+}
+
+/* ---------- settings ---------- */
+function openSettings() {
+  dialog(`<button class="ghosticon dlg-x" data-act="dlg-close" aria-label="Close">${ICON.x}</button><h2>Settings</h2>
+    <h3>Block start times</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Your V6 canon. Change one only if your day really changed. “After gym” has no fixed time in V6; 8:00 PM is an estimate.</p>
+    <div class="timeset">${scheduled().map(m => `<label for="t-${m.id}">${esc(m.name)}</label><input type="time" id="t-${m.id}" data-time="${m.id}" value="${String(Math.floor(startOf(m) / 60)).padStart(2, '0')}:${String(startOf(m) % 60).padStart(2, '0')}">`).join('')}</div>
+    <div class="row2" style="margin-top:10px"><button class="btn" data-act="reset-times">Restore V6 times</button></div>
+    <h3>Your data</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Pins, moments, actions, outcomes and plays are stored in this browser only, until sync with seouk26 arrives.</p>
+    <div class="row2"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" accept="application/json" data-act="import" hidden></label>
+      <button class="btn" data-act="wipe-ask">Erase everything</button></div><div id="wipe"></div>`);
 }
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  if (e.target.closest('.tabs a[data-tab="now"]')) S.view = null;
-  const b = e.target.closest('[data-act],[data-out],[data-kind],[data-sort]');
-  if (!b) return;
-  if (b.dataset.out) {
-    const m = S.view ? byId(S.view) : currentMode(); if (!m) return;
-    const d = today(); d.blocks[m.id] = d.blocks[m.id] === b.dataset.out ? undefined : b.dataset.out;
-    if (!d.blocks[m.id]) delete d.blocks[m.id];
-    save(); route(); toast(d.blocks[m.id] ? { done: 'Marked done', min: 'Minimum version counts', rest: 'Rest logged' }[b.dataset.out] : 'Cleared');
-    return;
-  }
-  if (b.dataset.kind) { L.kind = b.dataset.kind; route(); return; }
-  if (b.dataset.sort) { A.sort[b.dataset.sort] = +b.dataset.i; A.open = b.dataset.sort; route(); return; }
-  const act = b.dataset.act, card = b.closest('.cue');
-  switch (act) {
-    case 'view': e.preventDefault(); S.view = b.dataset.mode === currentMode()?.id ? null : b.dataset.mode; save(); location.hash = '#now'; route(); window.scrollTo(0, 0); break;
-    case 'back-live': S.view = null; save(); route(); break;
-    case 'lib-mode': L.mode = b.dataset.mode; L.pinned = false; L.kind = 'scenes'; break;
-    case 'play': {
-      const [r] = refById(card.dataset.ref); const slot = $('.slot', card);
-      slot.innerHTML = `<div class="player"><iframe src="${ytEmbed(r.yt, S.marks[r.id])}" title="${esc(r.title + ': ' + r.scene)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
-        <div class="helped">Did it help you start? <button class="btn small" data-act="helped" data-v="1">Yes</button><button class="btn small ghost" data-act="helped" data-v="0">Not really</button></div>`;
-      break;
-    }
-    case 'helped': {
-      today().cues.push({ ref: card.dataset.ref, helped: b.dataset.v === '1', at: Date.now() }); save();
-      b.parentElement.innerHTML = b.dataset.v === '1' ? 'Logged. Now go do the action.' : 'Logged. Try another cue, or just start.';
-      break;
-    }
-    case 'pin': {
-      const mid = card.dataset.mode, list = (S.pins[mid] ||= []), id = card.dataset.ref;
-      if (list.includes(id)) S.pins[mid] = list.filter(x => x !== id);
-      else { if (list.length >= MAX_PINS) { toast(`Two pins per block. Unpin one first.`); return; } list.push(id); }
-      save(); route(); toast(S.pins[mid].includes(id) ? 'Pinned to rotation' : 'Unpinned');
-      break;
-    }
-    case 'reset-times': S.times = {}; save(); route(); toast('V6 times restored'); break;
-    case 'export': {
-      const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'superstar-patterns-backup-' + dayKey() + '.json'; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000); break;
-    }
-    case 'wipe': if (confirm('Erase pins, marks, logs and notes on this device? This can’t be undone unless you downloaded a backup.')) { localStorage.removeItem(KEY); S = load(); route(); toast('Erased'); } break;
+  const t = e.target;
+  const yl = t.closest('[data-ytlink]'); if (yl && (!YT.api || YT.failed)) addPlay(yl.dataset.ytlink);
+  const op = t.closest('[data-go]'); if (op) { openBlock(op.dataset.go); return; }
+  const pl = t.closest('[data-play]'); if (pl) { const id = pl.dataset.play; if (UI.cur === id && YT.player && YT.ready) { YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); } else startCue(id); return; }
+  const pn = t.closest('[data-pin]'); if (pn) { const id = pn.dataset.pin, mid = REF[id].mode.id, l = (S.pins[mid] ||= []);
+    if (l.includes(id)) S.pins[mid] = l.filter(x => x !== id); else { if (l.length >= MAX_PINS) { toast('Two pins per block. Unpin one first.'); return; } l.push(id); }
+    save(); toast(S.pins[mid].includes(id) ? 'Pinned to rotation' : 'Unpinned'); renderMid(); renderRight(); renderPlayer(); return; }
+  const out = t.closest('[data-out]'); if (out) { const d = day(), id = UI.open; d.blocks[id] = d.blocks[id] === out.dataset.out ? undefined : out.dataset.out; if (!d.blocks[id]) delete d.blocks[id];
+    save(); renderLeft(); renderMid(); toast(d.blocks[id] ? { done: 'Marked done', min: 'Minimum version counts', rest: 'Rest logged' }[out.dataset.out] : 'Cleared'); return; }
+  const hp = t.closest('[data-helped]'); if (hp) { day().cues.push({ ref: UI.cur, helped: hp.dataset.helped === '1', at: Date.now() }); save(); renderRight(); toast(hp.dataset.helped === '1' ? 'Logged. Now go do the action.' : 'Logged. Try another cue, or just start.'); return; }
+  const so = t.closest('[data-sort]'); if (so) { UI.sort[so.dataset.sort] = +so.dataset.i; renderMid(); return; }
+  const sy = t.closest('[data-style]'); if (sy) { cardStyle = sy.dataset.style; document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === cardStyle)); drawCard($('#card')); return; }
+  const a = t.closest('[data-act]'); if (!a) return;
+  switch (a.dataset.act) {
+    case 'home': goHome(); break;
+    case 'activate': showView('activate'); break;
+    case 'search': $('.search').classList.toggle('show'); $('#q').focus(); break;
+    case 'share': openShare('day'); break;
+    case 'share-block': openShare('block'); break;
+    case 'settings': openSettings(); break;
+    case 'dlg-close': $('#dlg').close(); break;
+    case 'panel': setRight(!UI.right); renderPlayer(); break;
+    case 'panel-open': setRight(true); renderPlayer(); break;
+    case 'play-block': { const m = byId(UI.open), q = queueFor(m); if (q.length) startCue(q[0]); break; }
+    case 'shuffle-block': { const q = queueFor(byId(UI.open)); if (q.length) startCue(q[Math.floor(Math.random() * q.length)]); break; }
+    case 'toggle': if (!UI.cur) { const m = byId(UI.open) || currentMode(); const q = m ? queueFor(m) : []; if (q.length) startCue(q[0]); } else if (YT.player && YT.ready) { YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); } else startCue(UI.cur); break;
+    case 'next': step(1); break;
+    case 'prev': step(-1); break;
+    case 'shuffle': UI.shuffle = !UI.shuffle; a.setAttribute('aria-pressed', UI.shuffle); toast(UI.shuffle ? 'Shuffle on' : 'Shuffle off'); break;
+    case 'repeat': UI.repeat = !UI.repeat; a.setAttribute('aria-pressed', UI.repeat); toast(UI.repeat ? 'Repeating the moment' : 'Repeat off'); break;
+    case 'mark-now': if (YT.player && YT.ready) { const s = Math.floor(YT.player.getCurrentTime()); (S.marks[UI.cur] ||= {}).s = s; save(); renderRight(); toast('Start set to ' + fromSec(s)); } else toast('Play the cue first'); break;
+    case 'copy-link': { const i = $('#share-url'); i.select(); (navigator.clipboard?.writeText(i.value) || Promise.reject()).then(() => toast('Link copied')).catch(() => toast('Select the link and copy it')); break; }
+    case 'card-save': $('#card').toBlob(b => { const u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = 'superstar-patterns-' + dayKey() + '.png'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1500); }); break;
+    case 'card-share': $('#card').toBlob(async b => { const f = new File([b], 'superstar-patterns-' + dayKey() + '.png', { type: 'image/png' });
+      try { if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: 'Superstar Patterns' }); else toast('Use Save picture on this device'); } catch (err) {} }); break;
+    case 'reset-times': S.times = {}; save(); openSettings(); renderLeft(); toast('V6 times restored'); break;
+    case 'export': { const u = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'superstar-patterns-backup-' + dayKey() + '.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1500); break; }
+    case 'wipe-ask': $('#wipe').innerHTML = '<p style="margin:12px 0 8px">This deletes pins, moments, actions, outcomes and plays in this browser. It can’t be undone unless you downloaded a backup.</p><button class="btn solid" data-act="wipe">Erase everything</button>'; break;
+    case 'wipe': localStorage.removeItem(KEY); S = load(); $('#dlg').close(); renderLeft(); if (UI.open) renderMid(); renderRight(); toast('Erased'); break;
   }
 });
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.id === 'mf') { L.mode = el.value; renderResults(); }
-  if (el.id === 'pf') { L.pinned = el.checked; renderResults(); }
-  if (el.dataset.time) { const [h, m] = el.value.split(':').map(Number); if (!isNaN(h)) { S.times[el.dataset.time] = h * 60 + m; save(); toast('Start time saved'); } }
-  if (el.dataset.mark) {
-    const card = el.closest('.cue'), id = card.dataset.ref, v = toSec(el.value);
-    const mk = (S.marks[id] ||= {}); if (v == null) delete mk[el.dataset.mark]; else mk[el.dataset.mark] = v;
-    if (mk.s != null && mk.e != null && mk.e <= mk.s) { toast('End must be after start'); delete mk.e; }
-    save(); toast('Moment saved');
-  }
-  if (el.dataset.act === 'import' && el.files[0]) {
-    el.files[0].text().then(t => { const d = JSON.parse(t); if (!d || typeof d !== 'object' || !d.days) throw 0; S = Object.assign(load(), d); save(); route(); toast('Backup restored'); })
-      .catch(() => toast('That file isn’t a Superstar Patterns backup'));
-  }
+  if (el.dataset.time) { const [h, m] = el.value.split(':').map(Number); if (!isNaN(h)) { S.times[el.dataset.time] = h * 60 + m; save(); renderLeft(); toast('Start time saved'); } }
+  if (el.dataset.mark) { const v = toSec(el.value), mk = (S.marks[UI.cur] ||= {}); if (v == null) delete mk[el.dataset.mark]; else mk[el.dataset.mark] = v;
+    if (mk.s != null && mk.e != null && mk.e <= mk.s) { delete mk.e; toast('End must be after start'); } else toast('Moment saved'); save(); refreshRows(); if (UI.open) renderMid(); }
+  if (el.dataset.act === 'import' && el.files[0]) el.files[0].text().then(t => { const d = JSON.parse(t); if (!d?.days) throw 0; S = Object.assign(load(), d); save(); renderLeft(); if (UI.open) renderMid(); renderRight(); toast('Backup restored'); }).catch(() => toast('That file isn’t a Superstar Patterns backup'));
 });
 document.addEventListener('input', e => {
   const el = e.target;
-  if (el.id === 'q') { L.q = el.value; renderResults(); }
-  if (el.dataset.credit) { (today().credits ||= {})[el.dataset.credit] = el.value; save(); }
-  if (el.dataset.edit === 'ifthen') { const v = el.textContent.trim(); const m = byId(el.dataset.mode); if (!v || v === m.ifthen) delete S.ifthen[m.id]; else S.ifthen[m.id] = v; save(); }
+  if (el.id === 'q') { UI.q = el.value; if (UI.q.trim()) showView('library'); else if (UI.view === 'library') { UI.view = 'block'; renderMid(); } else renderMid(); }
+  if (el.dataset.edit === 'ifthen') { const m = byId(el.dataset.mode), v = el.textContent.trim(); if (!v || v === m.ifthen) delete S.ifthen[m.id]; else S.ifthen[m.id] = v; save(); }
 });
-document.addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS' && e.target.open) A.open = e.target.dataset.d; }, true);
-window.addEventListener('hashchange', () => { route(); $('#view').focus({ preventScroll: true }); window.scrollTo(0, 0); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && UI.view !== 'block' && !$('#dlg').open) { UI.view = 'block'; UI.q = ''; $('#q').value = ''; renderMid(); }
+  if (e.key === ' ' && !e.target.closest('input,textarea,[contenteditable],button,a') && UI.cur && YT.player && YT.ready) { e.preventDefault(); YT.playing ? YT.player.pauseVideo() : YT.player.playVideo(); }
+});
+document.addEventListener('error', e => { const im = e.target; if (im.tagName === 'IMG' && im.dataset.fallback !== undefined && !im.dataset.failed) { im.dataset.failed = 1; const m = byId(im.dataset.fallback); im.outerHTML = coverHTML(m, '48px'); } }, true);
+document.addEventListener('focusout', e => { if (e.target.id === 'q' && !e.target.value) $('.search').classList.remove('show'); });
+window.addEventListener('popstate', () => { const id = location.hash.slice(1); if (id && byId(id)) openBlock(id, false); else goHome(false); });
 
-/* refresh the Now tab when the block changes */
 let lastMode = null;
-setInterval(() => {
-  const cur = currentMode()?.id || 'sleep';
-  if (cur !== lastMode) { lastMode = cur; if ((location.hash || '#now') === '#now' && !document.activeElement?.isContentEditable && !S.view) route(); }
-}, 30000);
+setInterval(() => { const c = currentMode()?.id || 'sleep'; if (c !== lastMode) { lastMode = c; renderLeft(); if (UI.open && !document.activeElement?.isContentEditable) renderMid(); } }, 30000);
 
 /* ---------- boot ---------- */
 (async function boot() {
   S = load();
-  try {
-    [LIB, ACT] = await Promise.all(['data/library.json', 'data/activate.json'].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(u); return r.json(); })));
-  } catch (e) {
-    $('#view').innerHTML = '<h1>Couldn’t load the library</h1><p class="muted">Check your connection and reload. If you opened the file directly, serve the folder over http instead.</p>';
-    return;
-  }
+  try { [LIB, ACT] = await Promise.all(['data/library.json', 'data/activate.json'].map(u => fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); }))); }
+  catch (e) { $('#left').innerHTML = '<div class="tt-head"><h1>Couldn’t load the library</h1><p class="muted">Check your connection and reload.</p></div>'; return; }
+  indexRefs();
+  const sp = new URLSearchParams(location.search).get('s');
+  if (sp) { try { return renderShared(unb64(sp)); } catch (e) { toast('That share link is damaged'); } }
   lastMode = currentMode()?.id || 'sleep';
-  if (S.view && !byId(S.view)) S.view = null;
-  route();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  setRight(window.matchMedia('(min-width: 1100px)').matches);
+  renderRightShell(); renderLeft(); renderRight(); renderPlayer();
+  const h = location.hash.slice(1); if (h && byId(h)) openBlock(h, false);
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

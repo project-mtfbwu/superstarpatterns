@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Superstar Patterns</title>
-<meta name="claude:search" content="A personal daily call sheet styled like a film slate. It shows the current block of a fixed timetable, an editable if-then action, Done, Minimum version and Rested buttons, and optional film-scene cues with a searchable library. Also called a daily timetable app, routine planner or habit cue board.">
-<meta name="description" content="Jay's daily call sheet: what mode I'm in, the next small action, and the cue that starts it.">
+<meta name="claude:search" content="A personal daily timetable laid out like a music player. The day's blocks sit in a list; opening one shows its action, Done, Minimum version and Rested buttons, and a playlist of short film-scene cues, with a video preview, play counts and streaks on the right and a player bar at the bottom. Also called a daily routine planner, habit cue player or call sheet.">
+<meta name="description" content="Jay's daily call sheet: the block I'm in, the next small action, and the cue that starts it.">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="color-scheme" content="light">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,15 +19,36 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<a class="skip" href="#view">Skip to content</a>
-<nav class="tabs" aria-label="Sections">
-  <a href="#now" data-tab="now">Now</a>
-  <a href="#day" data-tab="day">Day</a>
-  <a href="#library" data-tab="library">Library</a>
-  <a href="#activate" data-tab="activate">Activate</a>
-  <a href="#wrap" data-tab="wrap">Wrap</a>
-</nav>
-<main id="view" tabindex="-1"><p class="loading">Loading your day…</p></main>
+<div class="app" id="app" data-open="false">
+  <header class="top">
+    <button class="icon home" data-act="home" aria-label="Today's timetable" title="Today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/></svg>
+    </button>
+    <button class="icon searchbtn" data-act="search" aria-label="Search" title="Search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+    </button>
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <input type="search" id="q" placeholder="Search 379 scenes and songs" aria-label="Search the library" autocomplete="off">
+    </label>
+    <nav class="topnav" aria-label="More">
+      <button class="pill" data-act="activate">Activate</button>
+      <button class="pill" data-act="share">Share</button>
+      <button class="icon" data-act="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>
+      </button>
+    </nav>
+  </header>
+
+  <aside class="pane left" id="left" aria-label="Today's timetable"></aside>
+  <main class="pane mid" id="mid" tabindex="-1"></main>
+  <aside class="pane right" id="right" aria-label="Now playing"></aside>
+
+  <footer class="player" id="player" aria-label="Player"></footer>
+</div>
+
+<dialog id="dlg"><div id="dlg-body"></div></dialog>
+<div id="shared" hidden></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="app.js" defer></script>
 </body>

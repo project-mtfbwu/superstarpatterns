@@ -6,16 +6,16 @@ Follows seouk26's loop: **plan → code → verify → fix → ship**. A phase d
 
 Static site on GitHub Pages, data on the device.
 
-Acceptance checks (verified in a headless browser at 390 px and 1280 px, no console errors):
+Acceptance checks (headless browser at 1440 px and 390 px, no page errors):
 
-1. At 2:05 PM, Now opens on 08 Sales Awakening with "115 min left" and Next: Project A Liam at 4:00 PM.
-2. Done / Minimum version / Rested each log once; tapping the same button again clears it.
-3. Pin is capped at 2 per block; pinned cues replace the suggestions on Now.
-4. Start/end marks save; Play loads the clip with those marks; "Did it help?" is logged and shows in Wrap.
-5. At 11:50 PM, Now shows Sleep with the time until 7:30 AM.
-6. Day lists 14 scheduled blocks, Sleep, and 2 any-time blocks; tapping one opens it on Now with "Back to now".
-7. Activate: the negative sorter shows the matching response; Emergency Aura and Calm open as blocks.
-8. Backup downloads and restores.
+1. At 2:05 PM the timetable sits in the centre with a Now card for 08 Sales Awakening, 115 min left.
+2. Opening a block shows timetable left, block middle, now playing right, player bottom; on a phone the block fills the screen with a Today button and the panel slides over.
+3. Done / Minimum / Rested each log once and update the streak and counts; tapping again clears.
+4. Pins cap at 2 per block; pinned cues lead the playlist and the player queue.
+5. A cue's plays count once per play (on YouTube's playing event, or on Open on YouTube when the preview can't load) and show by day, week, month and all time.
+6. Search finds cues across all blocks and songs; Escape returns to the block.
+7. Share draws the day card in two styles and builds a link that opens a read-only snapshot.
+8. Settings saves start times, restores V6 times, backs up and restores.
 
 ## v2: move into seouk26
 

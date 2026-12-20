@@ -7,20 +7,26 @@ Jay's daily call sheet for **Future Self OS V6**. The timetable is already decid
 3. Which cue starts it, if I want one?
 4. Did I do it, do a minimum version, or rest?
 
-## Tabs
+## Layout
 
-| Tab | What it's for |
+Like a music player, in light mode.
+
+| Part | What it's for |
 |---|---|
-| **Now** | The current block as a film slate: state, your if-then action (editable), Done / Minimum version / Rested, pinned cues that play only the marked seconds, a soundtrack pick, and the block's Dharma note. |
-| **Day** | The 16-mode timeline with today's progress. Tap any block to open it. |
-| **Library** | All 258 scenes and 121 tracks from the V6 library. Pin up to 2 cues per block, and mark each cue's useful start and end. |
-| **Activate** | On-demand modes: Negative to action (Goggins), I Am The One, Stark Expo, Emergency Aura, Calm & Recharge, plus the navigation loop, Gita anchors and avatar responses. |
-| **Wrap** | End Credits (three questions), which cues actually helped, the last 14 days, start-time settings and backup. |
+| **Timetable** (left) | Today's 16 blocks with what's live now, your streak and today's counts. It starts in the centre of the screen; opening a block moves it to the left. |
+| **Block** (middle) | The open block: scene, call time and time left, your editable if-then action, Done / Minimum / Rested, and its cues as a playlist (pin up to 2), plus the soundtrack and the Dharma note. |
+| **Now playing** (right) | Video preview of the cue, plays today / this week / this month / all time, this week's days, the cue's streak, the useful moment (start and end), and "Did it help you start?". |
+| **Player** (bottom) | Play, previous, next, shuffle, repeat the moment, progress, pin, open on YouTube. When a cue ends it reminds you of the action instead of playing the next one. |
+| **Top bar** | Home, search across all 379 cues, Activate (on-demand modes and the navigation loop), Share, Settings. |
+
+**Share** makes a picture of your day (streak, counts, the week; no notes) and a read-only link. Each block also has its own share link with your action and pinned cues. Links carry the snapshot inside the URL, so nothing is stored on a server.
+
+**Settings** has block start times, backup and restore, and erase.
 
 ## Design rules carried over from the handoff
 
 - V6 timings are canon (7:30 AM wake, 11:30 PM sleep). "After gym" has no fixed time in V6, so the app uses 8:00 PM as an editable estimate.
-- Rest counts. There are no streaks and nothing turns red.
+- Rest counts. Nothing turns red; a streak counts any day with a block logged or a cue played.
 - Cues are optional. The app asks "Did it help?" after each one so you can keep only the cues that work.
 - Breakfast, lunch, fuel, after-gym, creative and End Credits are life blocks (shown in italics): no output expected.
 
@@ -42,7 +48,7 @@ python3 -m http.server 8000   # then open http://localhost:8000
 
 ## Roadmap
 
-- **v1 (this):** Now, Day, Library, Activate, Wrap; works offline; installable.
+- **v1 (this):** player layout, plays and streaks, share card and links; works offline; installable.
 - **v1.1:** Verify clip playback and fill in start/end marks for the daily rotation (1–2 per mode).
 - **v2:** Move into [seouk26](https://github.com/project-mtfbwu/seouk26) as a Call sheet screen, reusing its Access sign-in, encrypted D1 sync, Web Push and HabitStack. Adds block-start notifications, End Credits saved as journal entries, the Friday close, and weekly cue results in Ask. See [docs/PLAN.md](docs/PLAN.md).
 
