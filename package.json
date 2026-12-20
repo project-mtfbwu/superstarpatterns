@@ -5,7 +5,7 @@
   "scripts": {
     "serve": "python3 -m http.server 8000",
     "test": "playwright test --trace off",
-    "deploy": "npm test && node scripts/build-worker.mjs && npx wrangler@4 deploy"
+    "deploy": "npm test && node scripts/build-worker.mjs && npx wrangler@4 d1 migrations apply superstarpatterns --remote && npx wrangler@4 deploy"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

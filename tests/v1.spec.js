@@ -229,7 +229,7 @@ test('8. Settings saves start times, restores V6 times, backs up and restores', 
   await page.locator('[data-act="export"]').click();
   const file = await (await dl).path();
   const backup = JSON.parse(require('fs').readFileSync(file, 'utf8'));
-  expect(Object.keys(backup).sort()).toEqual(['days', 'ifthen', 'marks', 'pins', 'times']);
+  expect(Object.keys(backup).sort()).toEqual(['at', 'days', 'ifthen', 'lists', 'marks', 'pins', 'times']);
 
   backup.ifthen.m08 = 'If it is 1:30, I call three leads.';
   backup.days['2026-12-21'] = { blocks: { m08: 'min' }, cues: [], plays: {} };
@@ -308,4 +308,70 @@ test('songs open as a Spotify search; the real YouTube script can load next to t
   await mid(page).locator('[data-play="FM11.01"]').click();
   await expect(page.locator('#yt.fake-yt')).toHaveAttribute('data-video', 'CD-E-LDc384');
   await expect(page.locator('#rp-info a', { hasText: 'Open in Spotify' })).toBeVisible();
+});
+
+test('playlist versions: new version never overwrites, can be renamed, and old versions come back from Settings', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  const sel = mid(page).locator('select[data-ver="fm:11"]');
+  const order = () => mid(page).locator('a.pl', { hasText: 'Rock & metal' }).getAttribute('href');
+  const original = await order();
+  await mid(page).locator('[data-newver="fm:11"]').click();
+  await expect(page.locator('#toast')).toHaveText('Saved as v2. Older versions are kept in Settings.');
+  await expect(sel).toHaveValue('2');
+  const v2 = await order();
+  expect(v2).not.toBe(original);
+  expect(v2.split('=')[1].split(',').sort()).toEqual(original.split('=')[1].split(',').sort()); // same songs, new order
+  await mid(page).locator('[data-newver="fm:11"]').click();
+  await expect(sel).toHaveValue('3');
+  await sel.selectOption('1');
+  expect(await order()).toBe(original);
+
+  await page.locator('[data-act="settings"]').click();
+  const row = page.locator('.vrow', { hasText: 'v2' });
+  await row.locator('input').fill('Leg day');
+  await row.locator('input').dispatchEvent('change');
+  await row.locator('[data-usever]').click();
+  await expect(page.locator('.vrow.on')).toContainText('v2');
+  await page.locator('[data-act="dlg-close"]').click();
+  await expect(sel.locator('option:checked')).toHaveText('v2 · Leg day');
+  expect(await order()).toBe(v2);
+  const s = await state(page);
+  expect(s.lists['fm:11'].versions.map(v => v.n)).toEqual([1, 2, 3]);
+});
+
+test('profile: signed out shows Sign in; signed in syncs both ways and saves the name', async ({ page }) => {
+  errors = await openApp(page);
+  await expect(page.locator('#avatar')).toHaveAttribute('aria-label', 'Sign in');
+  await page.locator('#avatar').click();
+  await expect(page.locator('#dlg a[href="/api/login"]')).toHaveText('Sign in');
+  await page.locator('[data-act="dlg-close"]').click();
+
+  // Sign in: the server holds a newer copy with an outcome logged on another device.
+  const server = { data: { pins: {}, marks: {}, ifthen: {}, times: {}, lists: {}, days: { '2026-12-21': { blocks: { m01: 'done' }, cues: [], plays: {} } } }, at: Date.now() + 60_000 };
+  const puts = [];
+  await page.unroute('**/api/**');
+  await page.route('**/api/me', r => r.request().method() === 'PUT'
+    ? (puts.push(['me', JSON.parse(r.request().postData())]), r.fulfill({ json: { ok: true } }))
+    : r.fulfill({ json: { email: 'jay@example.com', name: 'Jay', joined: Date.UTC(2026, 11, 20), syncedAt: server.at } }));
+  await page.route('**/api/state', r => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: server });
+    const b = JSON.parse(r.request().postData()); puts.push(['state', b]); return r.fulfill({ json: { ok: true, at: b.at } });
+  });
+  await page.reload();
+  await expect(page.locator('#avatar')).toHaveText('J');
+  await expect(chip(page, 'Done')).toHaveText('Done 1'); // pulled from the profile
+  await expect(page.locator('#toast')).toHaveText('Synced from your profile');
+
+  // A change here is pushed to the profile.
+  await page.goto('/#m08');
+  await mid(page).getByRole('button', { name: 'Minimum' }).click();
+  await expect.poll(() => puts.filter(p => p[0] === 'state').length, { timeout: 5000 }).toBeGreaterThan(0);
+  expect(puts.find(p => p[0] === 'state')[1].data.days['2026-12-21'].blocks).toEqual({ m01: 'done', m08: 'min' });
+
+  await page.locator('#avatar').click();
+  await expect(page.locator('.profile')).toContainText('jay@example.com');
+  await page.locator('[data-profile-name]').fill('Anjay');
+  await page.locator('[data-profile-name]').dispatchEvent('change');
+  await expect.poll(() => puts.find(p => p[0] === 'me')?.[1]).toEqual({ name: 'Anjay' });
+  await expect(page.locator('#avatar')).toHaveText('A');
 });

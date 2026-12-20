@@ -32,9 +32,54 @@ const ICON = {
 /* ---------- state ---------- */
 function load() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
-  return Object.assign({ pins: {}, marks: {}, ifthen: {}, times: {}, days: {} }, s);
+  return Object.assign({ pins: {}, marks: {}, ifthen: {}, times: {}, days: {}, lists: {} }, s);
 }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } }
+function save(stamp = true) { if (stamp) S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } if (stamp) scheduleSync(); }
+
+/* ---------- profile and sync (Cloudflare Access guards /api/*, pattern from seouk26) ----------
+   Signed out: everything stays on this device, as before. Signed in: the whole state syncs to your
+   profile; the copy changed last wins, and an older copy never replaces a newer one. */
+const ACC = { me: null, syncedAt: 0, busy: false };
+async function apiCall(path, opts = {}) {
+  const r = await fetch(path, { credentials: 'same-origin', redirect: 'manual', ...opts, headers: { 'content-type': 'application/json', ...(opts.headers || {}) } });
+  if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 0) { ACC.me = null; renderAvatar(); throw new Error('signed out'); }
+  if (!r.ok && r.status !== 409) throw new Error('HTTP ' + r.status);
+  return { status: r.status, body: await r.json() };
+}
+function adopt(data, at) { S = Object.assign(load(), data, { at }); save(false); renderLeft(); if (UI.open) renderMid(); renderRight(); renderPlayer(); }
+async function pullState() {
+  const { body } = await apiCall('/api/state');
+  if (body.data && body.at > (S.at || 0)) { adopt(body.data, body.at); toast('Synced from your profile'); }
+  else if ((S.at || 0) > body.at) await pushState();
+  ACC.syncedAt = Date.now();
+}
+async function pushState() {
+  if (!ACC.me || ACC.busy) return; ACC.busy = true;
+  try { const { status, body } = await apiCall('/api/state', { method: 'PUT', body: JSON.stringify({ data: S, at: S.at || Date.now() }) });
+    if (status === 409 && body.at > (S.at || 0)) { adopt(body.data, body.at); toast('A newer copy from another device was loaded'); }
+    ACC.syncedAt = Date.now();
+  } catch (e) {} finally { ACC.busy = false; }
+}
+function scheduleSync() { if (!ACC.me) return; clearTimeout(scheduleSync.h); scheduleSync.h = setTimeout(pushState, 1500); }
+async function checkAccount() {
+  try { ACC.me = (await apiCall('/api/me')).body; renderAvatar(); await pullState(); } catch (e) { ACC.me = null; renderAvatar(); }
+}
+function renderAvatar() {
+  const b = $('#avatar'); if (!b) return; const me = ACC.me;
+  b.innerHTML = me ? `<b>${esc(((me.name || me.email || '?').trim()[0] || '?').toUpperCase())}</b>` : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>';
+  b.setAttribute('aria-label', me ? 'Profile: ' + (me.name || me.email) : 'Sign in'); b.title = me ? (me.name || me.email) : 'Sign in';
+  b.classList.toggle('in', !!me);
+}
+function profileHTML() {
+  const me = ACC.me;
+  if (!me) return `<p class="muted" style="margin:0 0 8px;font-size:12px">Sign in with your email to keep your plays, pins, playlists and outcomes on every device. Signed out, they stay in this browser.</p>
+    <div class="row2"><a class="btn solid" href="/api/login">Sign in</a></div>`;
+  return `<div class="profile"><span class="avatar-big">${esc(((me.name || me.email)[0] || '?').toUpperCase())}</span><div>
+      <input data-profile-name value="${esc(me.name || '')}" placeholder="Your name" aria-label="Your name">
+      <div class="mono muted">${esc(me.email)} · joined ${new Date(me.joined).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+      <div class="mono muted">${ACC.syncedAt ? 'Synced at ' + new Date(ACC.syncedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : 'Not synced yet'}</div></div></div>
+    <div class="row2" style="margin-top:8px"><button class="btn" data-act="sync">Sync now</button><a class="btn" href="/cdn-cgi/access/logout" data-act="signout">Sign out</a></div>`;
+}
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 2200); }
 
 /* ---------- time ---------- */
@@ -79,7 +124,28 @@ function mergeGenres(g) {
 /* A temporary YouTube playlist from up to 50 video ids; no sign-in needed. */
 const ytPlaylist = ids => 'https://www.youtube.com/watch_videos?video_ids=' + [...new Set(ids.map(id => REF[id]?.r.yt).filter(Boolean))].slice(0, 50).join(',');
 const playlistLink = (ids, label) => ids.length ? `<a class="btn pl" href="${ytPlaylist(ids)}" target="_blank" rel="noopener">${ICON.ext} ${esc(label)}</a>` : '';
-function queueFor(m) { const pins = S.pins[m.id] || []; const rs = m.refs.filter(r => r.yt); return [...rs.filter(r => pins.includes(r.id)), ...rs.filter(r => !pins.includes(r.id))].map(r => r.id); }
+/* ---------- playlist versions ----------
+   Every cue list ('cues:m08') and soundtrack group ('fm:11') can have saved versions v1, v2, … in S.lists.
+   New version = a fresh order of the same songs, saved alongside; nothing is overwritten. No versions = the default order. */
+const listPool = key => { const [k, id] = key.split(':');
+  if (k === 'cues') { const m = byId(id); return m ? m.refs.filter(r => r.yt).map(r => r.id) : []; }
+  const f = LIB.fm.find(f => String(f.num) === id); return f ? f.tracks.filter(t => t.yt).map(t => t.id) : []; };
+const listName = key => { const [k, id] = key.split(':'); return k === 'cues' ? (byId(id)?.name || id) + ' cues' : (LIB.fm.find(f => String(f.num) === id)?.name || id); };
+const verLabel = v => 'v' + v.n + (v.name ? ' · ' + v.name : '');
+function curVersion(key) { const L = S.lists[key]; return L && L.versions.length ? (L.versions.find(v => v.n === L.cur) || L.versions[L.versions.length - 1]) : null; }
+function listIds(key) { const pool = listPool(key), v = curVersion(key); if (!v) return pool;
+  const ids = v.ids.filter(id => pool.includes(id)); return [...ids, ...pool.filter(id => !ids.includes(id))]; }
+function shuffled(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function newVersion(key) {
+  const L = (S.lists[key] ||= { cur: 0, versions: [] }), pool = listPool(key);
+  if (!L.versions.length) L.versions.push({ n: 1, name: 'Original', ids: pool, at: Date.now() });
+  const prev = listIds(key); let ids = shuffled(pool); for (let i = 0; i < 5 && pool.length > 1 && ids.join() === prev.join(); i++) ids = shuffled(pool);
+  const n = Math.max(...L.versions.map(v => v.n)) + 1; L.versions.push({ n, name: '', ids, at: Date.now() }); L.cur = n; save(); return n;
+}
+function versionBar(key) { const L = S.lists[key], vs = L?.versions || [];
+  return `<div class="vbar"><label class="mono">Playlist <select data-ver="${key}" aria-label="Playlist version for ${esc(listName(key))}">${vs.length ? vs.map(v => `<option value="${v.n}" ${v.n === curVersion(key).n ? 'selected' : ''}>${esc(verLabel(v))}</option>`).join('') : '<option>v1 · Original</option>'}</select></label>
+    <button class="btn" data-newver="${key}" title="Make a new order and save it as the next version">↻ New version</button></div>`; }
+function queueFor(m) { const pins = S.pins[m.id] || []; const ids = listIds('cues:' + m.id); return [...ids.filter(id => pins.includes(id)), ...ids.filter(id => !pins.includes(id))]; }
 
 /* ---------- plays and streaks ---------- */
 function plays(id, from, to = dayKey()) { let n = 0; for (const [k, d] of Object.entries(S.days)) if (k >= from && k <= to) n += (id ? d.plays?.[id] : Object.values(d.plays || {}).reduce((a, b) => a + b, 0)) || 0; return n; }
@@ -153,10 +219,11 @@ function renderMid() {
   <div class="ifthen"><div contenteditable="true" data-edit="ifthen" data-mode="${m.id}" role="textbox" aria-label="Your action for this block">${esc(S.ifthen[m.id] || m.ifthen)}</div></div>
   <p class="hint">Your action for this block. Tap to rewrite it. Watch a cue if it helps, then do this.</p>
   ${m.act ? actBody(m.act) : ''}
+  ${q.length && !m.act ? versionBar('cues:' + m.id) : ''}
   <div class="tbl">${q.length ? trackRows(q) : '<p class="empty">No playable cues here.</p>'}</div>
   ${q.length ? `<div class="row2 plrow">${playlistLink(q, 'Open cues as YouTube playlist')}</div>` : ''}
-  ${fm.length ? `<h2 class="sect">Soundtrack</h2>${fm.map(f => { const ids = f.tracks.filter(t => t.yt).map(t => t.id);
-    return `<h3 class="genre">${esc(f.name)} <span class="mono muted">${ids.length} songs</span></h3><div class="tbl">${trackRows(ids.slice(0, 6))}</div><div class="row2 plrow">${playlistLink(ids, 'Open ' + f.name + ' as YouTube playlist')}</div>`; }).join('')}` : ''}
+  ${fm.length ? `<h2 class="sect">Soundtrack</h2>${fm.map(f => { const ids = listIds('fm:' + f.num);
+    return `<h3 class="genre">${esc(f.name)} <span class="mono muted">${ids.length} songs</span></h3>${versionBar('fm:' + f.num)}<div class="tbl">${trackRows(ids.slice(0, 6))}</div><div class="row2 plrow">${playlistLink(ids, 'Open ' + f.name + ' as YouTube playlist')}</div>`; }).join('')}` : ''}
   ${m.do ? `<div class="about"><div><span class="k">What I do</span><span>${esc(m.do)}</span></div><div><span class="k">Dharma</span><span>${esc(m.dharma)}</span></div>${n ? `<div><span class="k">Next</span><span>${esc(n.name)} <span class="mono muted">at ${fmt(startOf(n))}</span></span></div>` : ''}</div>` : ''}`;
 }
 function renderLibrary() {
@@ -296,7 +363,7 @@ setInterval(() => {
 }, 500);
 function step(dir) {
   const m = (UI.cur && REF[UI.cur].mode) || byId(UI.open) || currentMode(); if (!m) return;
-  const q = UI.cur && REF[UI.cur].kind === 'track' ? REF[UI.cur].fm.tracks.filter(t => t.yt).map(t => t.id) : queueFor(m); if (!q.length) return;
+  const q = UI.cur && REF[UI.cur].kind === 'track' ? listIds('fm:' + REF[UI.cur].fm.num) : queueFor(m); if (!q.length) return;
   let i = q.indexOf(UI.cur);
   i = UI.shuffle ? Math.floor(Math.random() * q.length) : (i + dir + q.length) % q.length;
   startCue(q[i]);
@@ -381,12 +448,23 @@ function renderShared(p) {
 }
 
 /* ---------- settings ---------- */
+function playlistLog() {
+  const keys = Object.keys(S.lists).filter(k => S.lists[k].versions.length);
+  if (!keys.length) return '<p class="muted" style="margin:0;font-size:12px">No saved versions yet. Press ↻ New version on any cue list or soundtrack.</p>';
+  return keys.map(k => { const L = S.lists[k], cur = curVersion(k).n;
+    return `<div class="vlog"><div class="vlog-h">${esc(listName(k))}</div>${L.versions.slice().reverse().map(v => `<div class="vrow ${v.n === cur ? 'on' : ''}">
+      <span class="mono">v${v.n}</span><input data-rename="${k}|${v.n}" value="${esc(v.name)}" placeholder="Name this version" aria-label="Name for v${v.n} of ${esc(listName(k))}">
+      <span class="mono muted">${new Date(v.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+      ${v.n === cur ? '<span class="mono">In use</span>' : `<button class="btn" data-usever="${k}|${v.n}">Use</button><button class="btn" data-delver="${k}|${v.n}" aria-label="Delete v${v.n}">Delete</button>`}</div>`).join('')}</div>`; }).join('');
+}
 function openSettings() {
   dialog(`<button class="ghosticon dlg-x" data-act="dlg-close" aria-label="Close">${ICON.x}</button><h2>Settings</h2>
+    <h3>Profile</h3>${profileHTML()}
     <h3>Block start times</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Your V6 canon. Change one only if your day really changed. “After gym” has no fixed time in V6; 8:00 PM is an estimate.</p>
     <div class="timeset">${scheduled().map(m => `<label for="t-${m.id}">${esc(m.name)}</label><input type="time" id="t-${m.id}" data-time="${m.id}" value="${String(Math.floor(startOf(m) / 60)).padStart(2, '0')}:${String(startOf(m) % 60).padStart(2, '0')}">`).join('')}</div>
     <div class="row2" style="margin-top:10px"><button class="btn" data-act="reset-times">Restore V6 times</button></div>
-    <h3>Your data</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Pins, moments, actions, outcomes and plays are stored in this browser only, until sync with seouk26 arrives.</p>
+    <h3>Playlists</h3>${playlistLog()}
+    <h3>Your data</h3><p class="muted" style="margin:0 0 10px;font-size:14px">Pins, moments, actions, outcomes, playlists and plays are stored in this browser, and in your profile when you’re signed in.</p>
     <div class="row2"><button class="btn" data-act="export">Download backup</button><label class="btn">Restore backup<input type="file" accept="application/json" data-act="import" hidden></label>
       <button class="btn" data-act="wipe-ask">Erase everything</button></div><div id="wipe"></div>`);
 }
@@ -403,6 +481,9 @@ document.addEventListener('click', e => {
   const out = t.closest('[data-out]'); if (out) { const d = day(), id = UI.open; d.blocks[id] = d.blocks[id] === out.dataset.out ? undefined : out.dataset.out; if (!d.blocks[id]) delete d.blocks[id];
     save(); renderLeft(); renderMid(); toast(d.blocks[id] ? { done: 'Marked done', min: 'Minimum version counts', rest: 'Rest logged' }[out.dataset.out] : 'Cleared'); return; }
   const hp = t.closest('[data-helped]'); if (hp) { day().cues.push({ ref: UI.cur, helped: hp.dataset.helped === '1', at: Date.now() }); save(); renderRight(); toast(hp.dataset.helped === '1' ? 'Logged. Now go do the action.' : 'Logged. Try another cue, or just start.'); return; }
+  const nv = t.closest('[data-newver]'); if (nv) { const n = newVersion(nv.dataset.newver); toast(`Saved as v${n}. Older versions are kept in Settings.`); renderMid(); renderPlayer(); return; }
+  const uv = t.closest('[data-usever]'); if (uv) { const [k, n] = uv.dataset.usever.split('|'); S.lists[k].cur = +n; save(); openSettings(); if (UI.open) renderMid(); toast('Using v' + n); return; }
+  const dv = t.closest('[data-delver]'); if (dv) { const [k, n] = dv.dataset.delver.split('|'); const L = S.lists[k]; L.versions = L.versions.filter(v => v.n !== +n); save(); openSettings(); toast('Deleted v' + n); return; }
   const so = t.closest('[data-sort]'); if (so) { UI.sort[so.dataset.sort] = +so.dataset.i; renderMid(); return; }
   const sy = t.closest('[data-style]'); if (sy) { cardStyle = sy.dataset.style; document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === cardStyle)); drawCard($('#card')); return; }
   const a = t.closest('[data-act]'); if (!a) return;
@@ -412,7 +493,9 @@ document.addEventListener('click', e => {
     case 'search': $('.search').classList.toggle('show'); $('#q').focus(); break;
     case 'share': openShare('day'); break;
     case 'share-block': openShare('block'); break;
-    case 'settings': openSettings(); break;
+    case 'settings': case 'profile': openSettings(); break;
+    case 'sync': pushState().then(pullState).then(() => { openSettings(); toast('Synced'); }).catch(() => toast('Couldn’t sync. Check your connection.')); break;
+    case 'signout': localStorage.removeItem(KEY); break; // the device copy goes with the session; your profile keeps it
     case 'dlg-close': $('#dlg').close(); break;
     case 'panel': setRight(!UI.right); renderPlayer(); break;
     case 'panel-open': setRight(true); renderPlayer(); break;
@@ -436,6 +519,9 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target;
+  if (el.dataset.ver) { S.lists[el.dataset.ver] && (S.lists[el.dataset.ver].cur = +el.value); save(); renderMid(); renderPlayer(); toast('Playlist ' + el.selectedOptions[0].textContent); }
+  if (el.dataset.rename) { const [k, n] = el.dataset.rename.split('|'), v = S.lists[k]?.versions.find(v => v.n === +n); if (v) { v.name = el.value.trim().slice(0, 40); save(); if (UI.open) renderMid(); toast('Renamed'); } }
+  if (el.dataset.profileName !== undefined && ACC.me) { const name = el.value.trim().slice(0, 60); apiCall('/api/me', { method: 'PUT', body: JSON.stringify({ name }) }).then(() => { ACC.me.name = name; renderAvatar(); toast('Name saved'); }).catch(() => toast('Couldn’t save your name')); }
   if (el.dataset.time) { const [h, m] = el.value.split(':').map(Number); if (!isNaN(h)) { S.times[el.dataset.time] = h * 60 + m; save(); renderLeft(); toast('Start time saved'); } }
   if (el.dataset.mark) { const v = toSec(el.value), mk = (S.marks[UI.cur] ||= {}); if (v == null) delete mk[el.dataset.mark]; else mk[el.dataset.mark] = v;
     if (mk.s != null && mk.e != null && mk.e <= mk.s) { delete mk.e; toast('End must be after start'); } else toast('Moment saved'); save(); refreshRows(); if (UI.open) renderMid(); }
@@ -471,5 +557,8 @@ setInterval(() => { const c = currentMode()?.id || 'sleep'; if (c !== lastMode) 
   setRight(window.matchMedia('(min-width: 1100px)').matches);
   renderRightShell(); renderLeft(); renderRight(); renderPlayer();
   const h = location.hash.slice(1); if (h && byId(h)) openBlock(h, false);
+  renderAvatar();
+  if (new URLSearchParams(location.search).has('signedin')) { history.replaceState(null, '', location.pathname + location.hash); toast('Signed in'); }
+  checkAccount();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

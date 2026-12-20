@@ -21,7 +21,13 @@ Like a music player, in light mode.
 
 **Share** makes a picture of your day (streak, counts, the week; no notes) and a read-only link. Each block also has its own share link with your action and pinned cues. Links carry the snapshot inside the URL, so nothing is stored on a server.
 
-**Settings** has block start times, backup and restore, and erase.
+**Settings** has your profile, playlist versions, block start times, backup and restore, and erase.
+
+**Profile and sync:** the person icon in the top bar signs you in with an emailed one-time code (Cloudflare Access, as in seouk26). Signed in, your plays, pins, outcomes, actions and playlist versions sync to your profile in a Cloudflare D1 database; the copy changed last wins. Signed out, everything stays in the browser. Unlike seouk26, this MVP stores your data on the server without end-to-end encryption.
+
+**Playlist versions:** every cue list and soundtrack has a version picker and **↻ New version**, which saves a fresh order as v2, v3… without touching older ones. Rename, switch back or delete versions in Settings → Playlists.
+
+**Live site:** https://superstarpatterns.project-mtfbwu.workers.dev (Cloudflare Worker `superstarpatterns`; `npm run deploy`).
 
 ## Design rules carried over from the handoff
 

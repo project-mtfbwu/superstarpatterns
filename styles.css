@@ -265,3 +265,19 @@ body.share-mode { overflow: auto; background: var(--paper); }
 /* 20% smaller UI, but fingers still need room: keep tap targets at least 40 px on touch screens */
 @media (pointer: coarse) { .icon, .ghosticon, .pp, .pinbtn, .bigplay { min-width: 40px; min-height: 40px; } .search input, .marks input, .timeset input { font-size: 16px; } }
 .pinbtn.sp { display: inline-grid; place-items: center; color: var(--graphite); }
+
+/* playlist versions */
+.vbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 19px 4px; }
+.vbar select { font: 400 12px var(--mono); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 6px; background: var(--paper); margin-left: 6px; max-width: 60vw; }
+.vlog { border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; }
+.vlog-h { font-weight: 600; margin-bottom: 4px; }
+.vrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
+.vrow.on .mono:first-child { color: var(--accent); font-weight: 700; }
+.vrow input { flex: 1; min-width: 120px; border: 1px solid var(--rule); border-radius: 6px; padding: 5px 7px; font: 400 13px var(--serif); }
+
+/* profile */
+.icon.avatar b { font: 700 15px var(--serif); }
+.icon.avatar.in { background: var(--ink); color: var(--paper); }
+.profile { display: flex; gap: 12px; align-items: center; }
+.avatar-big { width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font: 700 20px var(--serif); flex: none; }
+.profile input { border: 1px solid var(--rule); border-radius: 6px; padding: 5px 7px; font: 600 15px var(--serif); margin-bottom: 4px; width: 100%; }

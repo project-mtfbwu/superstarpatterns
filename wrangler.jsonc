@@ -1,9 +1,10 @@
-// Cloudflare Worker serving the static site (same platform as seouk26). Deploy: npm run deploy
-// The site is embedded into the script by scripts/build-worker.mjs.
+// Cloudflare Worker: the embedded static site plus a signed-in API (pattern from seouk26). Deploy: npm run deploy
 {
   "name": "superstarpatterns",
   "account_id": "ea727c54fbf89475c786b8f4ff894bf9",
-  "main": ".wrangler/site-worker.js",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "superstarpatterns", "database_id": "1f720acc-4be7-40d4-949c-5774d859d323", "migrations_dir": "migrations" }]
 }
