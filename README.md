@@ -82,7 +82,21 @@ Colours follow seouk26's Light+ tokens (white, #F3F3F3, #E7E7E7, accent #007ACC)
 
 ## Share card
 
-Share today defaults to **Minimal**: your logged blocks stacked as cards, `n/14 blocks, my way`, how many cues helped you start, and one honest line in the ACOS voice (notice something real, then land it). Slate and Highlighter are still there. The read-only link carries the same line.
+Share today opens a studio with four cards drawn from Jay's own references, plus Minimal:
+
+- **Windows**: a stack of browser windows over the picture, video controls along the bottom.
+- **Collage**: an editorial column (paper headline, colour bars, the picture with a play button) on a flat colour, with a footer bar.
+- **Stamp**: a perforated postage stamp over the picture, the picture inside it in two colours.
+- **Big word**: one big word (yours to change) with floating cards around it, play bar, page dots and a pill.
+- **Minimal**: your logged blocks as stacked cards on grey.
+
+The picture is a still from today's cues, your photo, or a clip of up to 15 s from your own video, which plays inside the card and is recorded on the device (with or without its sound). Formats: Story, Post, Square. Your line is editable, with the ACOS line as the default. Save or share as a picture or video; your photo or video never leaves the device. From seouk26 only the workflow is reused (pick, trim, MediaRecorder, share sheet), not its card designs.
+
+The read-only link shows the same window stack with the day's cue playing inside the front window (YouTube embed, where the video allows embedding; otherwise a link to watch on YouTube).
+
+## Refresh everywhere
+
+Every cue list has **↻ New version**, including the any-time blocks, each Activate add-on, and an Any-time playlist on the Activate screen that holds all any-time cues.
 
 ## Block-start notifications
 

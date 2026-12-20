@@ -3,7 +3,7 @@
 // Writes .wrangler/assets.gen.js, imported by worker/index.js. Run by `npm run deploy`.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { extname } from 'node:path';
-const FILES = ['index.html', 'styles.css', 'app.js', 'sw.js', 'manifest.webmanifest', 'data/library.json', 'data/activate.json', 'data/genres.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = ['index.html', 'styles.css', 'app.js', 'share.js', 'sw.js', 'manifest.webmanifest', 'data/library.json', 'data/activate.json', 'data/genres.json', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const assets = Object.fromEntries(FILES.map(f => ['/' + f, { type: TYPES[extname(f)], b64: readFileSync(f).toString('base64') }]));
 assets['/'] = assets['/index.html'];

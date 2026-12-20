@@ -27,7 +27,7 @@ This is its own app. seouk26 is only a source of patterns to copy; never change 
 - Bottom `#player`: transport.
 - `#rz-left` / `#rz-right`: drag handles setting `--lw` / `--rw` on `#app` (device-local `localStorage['ssp.ui']`, desktop and tablet only).
 - Minimum font size 14 px (tested).
-- Share: canvas card + read-only `?s=<base64url JSON>` links. Settings: `<dialog>`.
+- Share: `share.js` studio. Card designs come from Jay's own references (Windows, Collage, Stamp, Big word, Minimal), never seouk26's card styles; only seouk26's workflow is reused (formats, pick/trim, MediaRecorder video, share sheet). Cue stills from i.ytimg.com (CORS). Read-only `?s=<base64url JSON>` links show the window stack with the cue playing in a YouTube embed. Settings: `<dialog>`.
 
 ## Data
 

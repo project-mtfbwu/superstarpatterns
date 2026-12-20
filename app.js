@@ -180,9 +180,10 @@ const playlistLink = (ids, label) => ids.length ? `<a class="btn pl" href="${ytP
    Every cue list ('cues:m08') and soundtrack group ('fm:11') can have saved versions v1, v2, … in S.lists.
    New version = a fresh order of the same songs, saved alongside; nothing is overwritten. No versions = the default order. */
 const listPool = key => { const [k, id] = key.split(':');
+  if (k === 'cues' && id === 'anytime') return [...LIB.modes.filter(m => m.anytime), ...ACTMODES].flatMap(m => m.refs.filter(r => r.yt).map(r => r.id));
   if (k === 'cues') { const m = byId(id); return m ? m.refs.filter(r => r.yt).map(r => r.id) : []; }
   const f = LIB.fm.find(f => String(f.num) === id); return f ? f.tracks.filter(t => t.yt).map(t => t.id) : []; };
-const listName = key => { const [k, id] = key.split(':'); return k === 'cues' ? (byId(id)?.name || id) + ' cues' : (LIB.fm.find(f => String(f.num) === id)?.name || id); };
+const listName = key => { const [k, id] = key.split(':'); return k === 'cues' ? (id === 'anytime' ? 'Any time' : byId(id)?.name || id) + ' cues' : (LIB.fm.find(f => String(f.num) === id)?.name || id); };
 const verLabel = v => 'v' + v.n + (v.name ? ' · ' + v.name : '');
 function curVersion(key) { const L = S.lists[key]; return L && L.versions.length ? (L.versions.find(v => v.n === L.cur) || L.versions[L.versions.length - 1]) : null; }
 function listIds(key) { const pool = listPool(key), v = curVersion(key); if (!v) return pool;
@@ -271,7 +272,7 @@ function renderMid() {
   <div class="ifthen"><div contenteditable="true" data-edit="ifthen" data-mode="${m.id}" role="textbox" aria-label="Your action for this block">${esc(S.ifthen[m.id] || m.ifthen)}</div></div>
   <p class="hint">Your action for this block. Tap to rewrite it. Watch a cue if it helps, then do this.</p>
   ${m.act ? actBody(m.act) : ''}
-  ${q.length && !m.act ? versionBar('cues:' + m.id) : ''}
+  ${q.length ? versionBar('cues:' + m.id) : ''}
   <div class="tbl">${q.length ? trackRows(q) : '<p class="empty">No playable cues here.</p>'}</div>
   ${q.length ? `<div class="row2 plrow">${playlistLink(q, 'Open cues as YouTube playlist')}</div>` : ''}
   ${fm.length ? `<h2 class="sect">Soundtrack</h2>${fm.map(f => { const ids = listIds('fm:' + f.num);
@@ -301,6 +302,7 @@ function actBody(a) {
 }
 function renderActivate() {
   return `<section class="hero" style="--tint:${TINT.anytime}"><div><div class="kick">Any time</div><h1>Activate</h1><p class="state">Switch in when the moment asks for it, act, then return to calm.</p></div></section>
+  <h2 class="sect" style="margin:16px 0 6px">Any-time playlist</h2>${versionBar('cues:anytime')}<div class="row2 plrow">${playlistLink(listIds('cues:anytime'), 'Open any-time cues as YouTube playlist')}</div>
   <div class="tbl"><ul class="tt">${[...LIB.modes.filter(m => m.anytime), ...ACTMODES].map(m => `<li><button data-go="${m.id}">${coverHTML(m)}<span><span class="n">${esc(m.name)}</span><span class="sub">${esc(m.state)}</span></span></button></li>`).join('')}</ul></div>
   <details class="ad" open><summary><div><h2>Navigation loop</h2><div class="when">For a decision, a rejection or a crossroads.</div></div></summary>
     <ol class="loop">${ACT.loop.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
@@ -464,7 +466,9 @@ function showView(v) { UI.view = v; if (!UI.open) UI.open = currentMode()?.id ||
 const b64 = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64 = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/')))));
 function shareURL(payload) { return location.origin + location.pathname + '?s=' + b64(payload); }
-function dayPayload() { const top = Object.entries(day().plays || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => { const r = REF[id]?.r; return r ? [r.title, r.scene, r.yt] : null; }).filter(Boolean);
+function dayPayload() { const helped = (day().cues || []).filter(c => c.helped).map(c => c.ref).reverse();
+  const order = [...new Set([...helped, ...Object.entries(day().plays || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id)])];
+  const top = order.slice(0, 4).map(id => { const r = REF[id]?.r, mk = S.marks[id] || {}; return r ? [r.title, r.scene, r.yt, mk.s ?? null, mk.e ?? null] : null; }).filter(Boolean);
   const o = outcome(); return { v: 1, t: 'day', d: dayKey(), b: day().blocks, p: plays(null, dayKey()), s: streak(), c: top, h: o.helped.length, l: acosLine(o) }; }
 /* the day's outcome: which blocks you showed up for and which cues helped you start */
 function outcome() {
@@ -553,14 +557,12 @@ function openShare(kind) {
   const sandboxed = /claude\.(ai|site)|claudeusercontent/.test(location.hostname);
   dialog(`<button class="ghosticon dlg-x" data-act="dlg-close" aria-label="Close">${ICON.x}</button>
     <h2>${m ? 'Share ' + esc(m.name) : 'Share today'}</h2>
-    <p class="muted" style="margin:0">${m ? 'A read-only link to this block, your action and its pinned cues.' : 'A picture of your day with counts only, and a read-only link. Nothing you wrote in notes is included.'}</p>
-    ${m ? '' : `<canvas id="card" width="1080" height="1350" aria-label="Share card preview"></canvas>
-      <div class="styles"><button class="btn" data-style="minimal" aria-pressed="${cardStyle === 'minimal'}">Minimal</button><button class="btn" data-style="slate" aria-pressed="${cardStyle === 'slate'}">Slate</button><button class="btn" data-style="hi" aria-pressed="${cardStyle === 'hi'}">Highlighter</button></div>
-      <div class="row2" style="margin-top:12px"><button class="btn solid" data-act="card-share">Share picture</button><button class="btn" data-act="card-save">Save picture</button></div>`}
+    <p class="muted" style="margin:0">${m ? 'A read-only link to this block, your action and its pinned cues.' : 'A card of your day over a cue still, your photo or a clip of your video, plus a read-only link. Counts and your line only; your photo or video stays on this device.'}</p>
+    ${m ? '' : '<div id="studio-box"></div>'}
     <h3>Link</h3><div class="row2"><input readonly value="${esc(url)}" style="flex:1;border:1px solid var(--rule);border-radius:6px;padding:9px 10px;font:400 14px var(--mono)" aria-label="Share link" id="share-url">
       <button class="btn solid" data-act="copy-link">Copy</button></div>
     ${sandboxed ? '<p class="mono muted" style="margin-top:8px">Links open properly once the app runs on GitHub Pages. Downloads and the share sheet also work there.</p>' : ''}`);
-  if (!m) drawCard($('#card'));
+  if (!m) { pickDefaultBg(); renderStudio(); }
 }
 function dialog(html) { $('#dlg-body').innerHTML = html; const d = $('#dlg'); if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } } }
 
@@ -572,7 +574,14 @@ function renderShared(p) {
     h = `<div style="display:flex;gap:18px;align-items:flex-end">${coverHTML(m, '96px')}<div><div class="kick mono">Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(m.start)}</div><h1>${esc(m.name)}</h1><p class="muted" style="margin:0">${esc(m.state)}</p></div></div>
       <div class="ifthen" style="margin:22px 0"><div>${esc(p.f)}</div></div><ul class="tt">${(p.c || []).map(cue).join('')}</ul>`;
   } else { const v = Object.values(p.b || {});
-    h = `<div class="mono muted">${esc(new Date(p.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${p.s}-day streak</h1>
+    const c0 = (p.c || [])[0], embed = c0 && c0[2] ? `https://www.youtube.com/embed/${encodeURIComponent(c0[2])}?playsinline=1&rel=0${c0[3] != null ? '&start=' + c0[3] : ''}${c0[4] != null ? '&end=' + c0[4] : ''}` : '';
+    const win = (inner, title, cls = '') => `<div class="sv-win ${cls}"><div class="sv-bar"><i></i><i></i><i></i><span>${esc(title)}</span></div><div class="sv-media">${inner}</div></div>`;
+    const stack = c0 ? `<div class="sv" style="background-image:url('${thumb(c0[2])}')">
+      ${(p.c || []).slice(1, 4).reverse().map((c, i) => win(`<img src="${thumb(c[2])}" alt="">`, c[0], 'back b' + i)).join('')}
+      ${win(`<iframe src="${embed}" title="${esc(c0[0] + ' · ' + c0[1])}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`, c0[0] + ' · ' + c0[1], 'front')}
+      ${p.l ? `<p class="sv-line">${esc(p.l)}</p>` : ''}</div>
+      <p class="mono muted" style="margin:6px 0 18px">If the video won’t play here, <a href="${ytWatch(c0[2], c0[3])}" target="_blank" rel="noopener">watch it on YouTube</a>.</p>` : '';
+    h = `${stack}<div class="mono muted">${esc(new Date(p.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</div><h1>${p.s}-day streak</h1>
       <div class="chips"><span class="chip">Done ${v.filter(x => x === 'done').length}</span><span class="chip">Minimum ${v.filter(x => x === 'min').length}</span><span class="chip">Rested ${v.filter(x => x === 'rest').length}</span><span class="chip">${p.p} cues played</span></div>
       <ul class="tt" style="margin-top:18px">${LIB.modes.filter(m => !m.anytime).map(m => { const s = p.b[m.id]; return `<li>${coverHTML(m, '35px')}<span><span class="n">${esc(m.name)}</span><span class="sub">${fmt(m.start)}</span></span><span class="st ${s || ''}" style="margin-left:auto">${s === 'done' ? 'Done' : s === 'min' ? 'Minimum' : s === 'rest' ? 'Rested' : ''}</span></li>`; }).join('')}</ul>
       ${p.l ? `<p class="acos">${esc(p.l)}</p>` : ''}${p.h != null ? `<p class="mono muted">${p.h} cue${p.h === 1 ? '' : 's'} helped me start</p>` : ''}
@@ -621,7 +630,6 @@ document.addEventListener('click', e => {
   const dv = t.closest('[data-delver]'); if (dv) { const [k, n] = dv.dataset.delver.split('|'); const L = S.lists[k]; L.versions = L.versions.filter(v => v.n !== +n); save(); openSettings(); toast('Deleted v' + n); return; }
   const af = t.closest('[data-allfm]'); if (af) { (UI.all ||= {})[af.dataset.allfm] = !UI.all[af.dataset.allfm]; renderMid(); return; }
   const so = t.closest('[data-sort]'); if (so) { UI.sort[so.dataset.sort] = +so.dataset.i; renderMid(); return; }
-  const sy = t.closest('[data-style]'); if (sy) { cardStyle = sy.dataset.style; document.querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', b.dataset.style === cardStyle)); drawCard($('#card')); return; }
   const a = t.closest('[data-act]'); if (!a) return;
   switch (a.dataset.act) {
     case 'home': goHome(); break;
@@ -647,9 +655,8 @@ document.addEventListener('click', e => {
     case 'repeat': UI.repeat = !UI.repeat; a.setAttribute('aria-pressed', UI.repeat); toast(UI.repeat ? 'Repeating the moment' : 'Repeat off'); break;
     case 'mark-now': if (YTP.player && YTP.ready) { const s = Math.floor(YTP.player.getCurrentTime()); (S.marks[UI.cur] ||= {}).s = s; save(); renderRight(); toast('Start set to ' + fromSec(s)); } else toast('Play the cue first'); break;
     case 'copy-link': { const i = $('#share-url'); i.select(); (navigator.clipboard?.writeText(i.value) || Promise.reject()).then(() => toast('Link copied')).catch(() => toast('Select the link and copy it')); break; }
-    case 'card-save': $('#card').toBlob(b => { const u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = 'superstar-patterns-' + dayKey() + '.png'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1500); }); break;
-    case 'card-share': $('#card').toBlob(async b => { const f = new File([b], 'superstar-patterns-' + dayKey() + '.png', { type: 'image/png' });
-      try { if (navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f], title: 'Superstar Patterns' }); else toast('Use Save picture on this device'); } catch (err) {} }); break;
+    case 'card-save': studioSave().catch(() => toast('Couldn’t make that. Try a picture instead.')); break;
+    case 'card-share': studioShare().catch(() => toast('Couldn’t share. Try Save.')); break;
     case 'reset-times': S.times = {}; save(); openSettings(); renderLeft(); toast('V6 times restored'); break;
     case 'export': { const u = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })), l = document.createElement('a'); l.href = u; l.download = 'superstar-patterns-backup-' + dayKey() + '.json'; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1500); break; }
     case 'wipe-ask': $('#wipe').innerHTML = '<p style="margin:12px 0 8px">This deletes pins, moments, actions, outcomes and plays in this browser. It can’t be undone unless you downloaded a backup.</p><button class="btn solid" data-act="wipe">Erase everything</button>'; break;

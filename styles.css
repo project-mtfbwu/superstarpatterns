@@ -294,3 +294,32 @@ body.share-mode { overflow: auto; background: var(--paper); }
 .acos { font: italic 400 20px/1.5 var(--serif); margin: 18px 0 6px; }
 .notify { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 14px; }
 .notify label { display: flex; gap: 8px; align-items: center; min-height: 32px; }
+/* share studio */
+.studio h3 { margin: 14px 0 6px; }
+.bgs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.bgt { flex: none; width: 104px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; border: 1.5px solid var(--rule); border-radius: 8px; background: #fff; padding: 4px; font: 500 14px/1.2 var(--mono); cursor: pointer; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bgt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.bgt img, .bgt .sw { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; background: var(--wash); display: grid; place-items: center; font-size: 22px; }
+.bgt .sw.plain { background: #F3F3F3; border: 1px solid var(--rule); }
+.swatch { width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--ink); cursor: pointer; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--accent); }
+.trim { display: grid; gap: 6px; margin-top: 8px; }
+.trim label, .chk { display: flex; gap: 8px; align-items: center; }
+.trim input[type=range] { flex: 1; }
+.studio textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 6px; padding: 9px 10px; font: italic 400 16px/1.4 var(--serif); resize: vertical; }
+.sugs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.sugs .chip { cursor: pointer; border: 1px solid var(--rule); background: #fff; text-align: left; }
+.wordin { width: 100%; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 6px; padding: 9px 10px; font: 400 22px var(--serif); }
+/* share link: the day's cue plays inside a stack of windows, like the share card */
+.sv { position: relative; border-radius: 14px; overflow: hidden; background: #15171C center / cover; padding: 56px 22px 22px; margin: 6px 0 8px; }
+.sv::before { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.35); backdrop-filter: blur(6px); }
+.sv-win { position: relative; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 14px 34px rgba(0,0,0,.3); }
+.sv-win.back { position: absolute; width: 72%; left: 6%; top: 14px; opacity: .96; }
+.sv-win.back.b1 { left: 11%; top: 30px; } .sv-win.back.b2 { left: 16%; top: 46px; }
+.sv-win.front { width: 78%; margin-left: 20%; margin-top: 40px; }
+.sv-bar { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; font: 500 14px var(--mono); color: #6B6E76; white-space: nowrap; overflow: hidden; }
+.sv-bar i { width: 10px; height: 10px; border-radius: 50%; background: #E0302B; flex: none; } .sv-bar i:nth-child(2) { background: #FFE55A; } .sv-bar i:nth-child(3) { background: #007ACC; }
+.sv-bar span { overflow: hidden; text-overflow: ellipsis; margin-left: 6px; }
+.sv-media { aspect-ratio: 16 / 9; background: #15171C; } .sv-media img, .sv-media iframe { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
+.sv-line { position: relative; color: #fff; font: italic 500 20px/1.45 var(--serif); text-shadow: 0 1px 10px rgba(0,0,0,.6); margin: 18px 4px 4px; }
+@media (max-width: 600px) { .sv-win.front { width: 88%; margin-left: 10%; } .sv-win.back { width: 80%; } }

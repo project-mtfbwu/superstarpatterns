@@ -178,7 +178,7 @@ test('6. search finds cues across blocks and songs; Escape returns to the block'
   await expect(page.locator('#q')).toHaveValue('');
 });
 
-test('7. Share draws the day card in three styles and the link opens a read-only snapshot', async ({ page }) => {
+test('7. Share draws the day card in the reference styles and the link opens a read-only snapshot', async ({ page }) => {
   errors = await openApp(page);
   await openSales(page);
   await mid(page).getByRole('button', { name: 'Done' }).click();
@@ -186,11 +186,13 @@ test('7. Share draws the day card in three styles and the link opens a read-only
   const card = page.locator('#card');
   await expect(card).toBeVisible();
   const corner = () => card.evaluate(c => Array.from(c.getContext('2d').getImageData(20, 20, 1, 1).data.slice(0, 3)));
-  await expect.poll(corner).toEqual([243, 243, 243]); // Minimal, the default
-  await page.locator('[data-style="slate"]').click();
-  await expect.poll(corner).toEqual([255, 255, 255]);
-  await page.locator('[data-style="hi"]').click();
-  await expect.poll(corner).toEqual([255, 229, 90]); // #FFE55A
+  await expect(page.locator('[data-sh="style"][data-v="stack"]')).toHaveAttribute('aria-pressed', 'true'); // Windows, the default
+  await page.locator('[data-sh="style"][data-v="minimal"]').click();
+  await expect.poll(corner).toEqual([243, 243, 243]);
+  await page.locator('[data-sh="style"][data-v="word"]').click();
+  await expect.poll(corner).toEqual([231, 231, 231]); // #E7E7E7, like the reference
+  await page.locator('[data-sh="style"][data-v="collage"]').click();
+  await expect.poll(corner).toEqual([138, 154, 107]); // olive #8A9A6B
   const dl = page.waitForEvent('download');
   await page.locator('[data-act="card-save"]').click();
   expect((await dl).suggestedFilename()).toBe('superstar-patterns-2026-12-21.png');
@@ -428,7 +430,7 @@ test('share: minimal card shows the day in modes, what helped, and an honest lin
   await page.locator('#rp-info [data-helped="1"]').click();
   await closePanelOnPhone(page);
   await page.locator('.topnav [data-act="share"]').click();
-  await expect(page.locator('[data-style="minimal"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-sh="style"][data-v="stack"]')).toHaveAttribute('aria-pressed', 'true');
   const url = await page.locator('#share-url').inputValue();
   const p = JSON.parse(Buffer.from(url.split('?s=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
   expect(p.h).toBe(1);
@@ -437,6 +439,8 @@ test('share: minimal card shows the day in modes, what helped, and an honest lin
   await page.goto(url);
   await expect(page.locator('#shared .acos')).toHaveText(p.l);
   await expect(page.locator('#shared')).toContainText('1 cue helped me start');
+  // the cue that helped plays inside the front window of the stack
+  await expect(page.locator('#shared .sv-win.front iframe')).toHaveAttribute('src', /youtube\.com\/embed\//);
 });
 
 test('activate: I know what I want and Talk in a meeting (ACOS) add-ons', async ({ page }) => {
@@ -481,4 +485,57 @@ test('notifications: Settings lists blocks (work + End Credits by default), turn
   await page.locator('[data-notify="m03"]').check();
   await expect.poll(() => calls.filter(c => c[1] === '/api/push/times').length).toBe(2);
   expect(JSON.parse(calls.filter(c => c[1] === '/api/push/times')[1][2]).items.some(i => i.rid === 'm03')).toBe(true);
+});
+
+test('share studio: formats, your photo and the line are drawn on the card', async ({ page }) => {
+  errors = await openApp(page);
+  await openSales(page);
+  await mid(page).getByRole('button', { name: 'Done' }).click();
+  await page.locator('.topnav [data-act="share"]').click();
+  const card = page.locator('#card');
+  await page.locator('[data-sh="fmt"][data-v="story"]').click();
+  await expect.poll(() => card.evaluate(c => [c.width, c.height])).toEqual([1080, 1920]);
+  await page.locator('[data-sh="fmt"][data-v="square"]').click();
+  await expect.poll(() => card.evaluate(c => [c.width, c.height])).toEqual([1080, 1080]);
+  // your photo becomes the background: the top-left corner is no longer plain grey
+  await page.locator('[data-sh-file="photo"]').setInputFiles('tests/fixtures/photo.png');
+  await expect.poll(() => card.evaluate(c => Array.from(c.getContext('2d').getImageData(5, 5, 1, 1).data.slice(0, 3)))).not.toEqual([243, 243, 243]);
+  await page.locator('[data-sh="style"][data-v="stamp"]').click();
+  await page.locator('[data-sh="tone"][data-v="#0B3A8C|#FFE55A"]').click();
+  await expect(page.locator('[data-sh="tone"][data-v="#0B3A8C|#FFE55A"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-sh-line]').fill('I showed up. That counts.');
+  await expect(page.locator('[data-sh-line]')).toHaveValue('I showed up. That counts.');
+  const dl = page.waitForEvent('download');
+  await page.locator('[data-act="card-save"]').click();
+  expect((await dl).suggestedFilename()).toBe('superstar-patterns-2026-12-21.png');
+});
+
+test('share studio: a clip from your own video is trimmed and recorded as a video on the device', async ({ page }) => {
+  errors = await openApp(page);
+  test.skip(isPhone(page), 'recording is the same code on phone; one run is enough');
+  await page.locator('.topnav [data-act="share"]').click();
+  await page.locator('[data-sh-file="video"]').setInputFiles('tests/fixtures/clip.webm');
+  await expect(page.locator('[data-trim="start"]')).toBeVisible();
+  await page.locator('[data-trim="len"]').fill('1.5');
+  await expect(page.locator('#tr-l')).toHaveText('1.5 s');
+  await page.locator('[data-sh-sound]').uncheck();
+  const dl = page.waitForEvent('download', { timeout: 20000 });
+  await page.locator('[data-act="card-save"]').click();
+  const d = await dl;
+  expect(d.suggestedFilename()).toMatch(/^superstar-patterns-2026-12-21\.(webm|mp4)$/);
+  const size = require('fs').statSync(await d.path()).size;
+  expect(size).toBeGreaterThan(5000);
+});
+
+test('refresh: any-time add-ons and the Activate screen get ↻ New version too', async ({ page }) => {
+  errors = await openApp(page, { path: '/#act-one' });
+  await mid(page).locator('[data-newver="cues:act-one"]').click();
+  expect((await state(page)).lists['cues:act-one'].versions.length).toBe(2);
+  await page.goto('/#m15');
+  await expect(mid(page).locator('[data-newver="cues:m15"]')).toBeVisible();
+  await page.locator('[data-act="activate"]').first().click();
+  await mid(page).locator('[data-newver="cues:anytime"]').click();
+  const L = (await state(page)).lists['cues:anytime'];
+  expect(L.cur).toBe(2);
+  expect(L.versions[1].ids.length).toBeGreaterThan(40);
 });
