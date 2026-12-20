@@ -1,0 +1,36 @@
+# Superstar Patterns: notes for Claude Code
+
+Jay's (Anjay Nilmek) daily call sheet for **Future Self OS V6**: a fixed personal timetable of 16 modes, each with an if-then action and optional film-scene cues. Laid out like a music player, light mode only.
+
+Read first: `README.md` (what it does), `docs/PLAN.md` (v1 checks and the v2 plan), `docs/HANDOFF.md` (what to do next).
+
+## Hard rules from Jay
+
+- **Light mode only.** Never ship a dark theme.
+- **V6 timetable is canon.** 7:30 AM wake, 11:30 PM sleep, block times in `data/library.json`. Never silently change a time; ask Jay.
+- **Not a productivity system.** Rest counts. Nothing turns red. Breakfast, lunch, fuel, after-gym, creative and End Credits are life blocks with no output expected. Calm & Recharge has no target.
+- **Cues are optional.** Watch the moment (5–90 s), then do the action. When a cue ends, remind the action; don't autoplay the next one.
+- **Borrow behaviours, not identities.** No content that copies fraud, deception, harmful stunts or ego from the characters.
+- **No Wrap tab.** Now and Day are one screen. Settings stays.
+- Fonts: Fraunces (headings, narrative) and JetBrains Mono (times, ids, technical). Colours follow seouk26 Light+: white, #F3F3F3, #E7E7E7, accent #007ACC, plus slate ink #15171C, highlighter #FFE55A, tally red #E0302B.
+- Answers about behaviour science must be peer reviewed (cite the paper).
+
+## Layout
+
+`index.html` + `styles.css` + `app.js`, plain JS, no build step.
+
+- Left `#left`: timetable (centred when no block is open; `#app[data-open]`).
+- Middle `#mid`: the open block, Library search results, or Activate.
+- Right `#right`: now playing (YouTube IFrame API in `#yt`, plays, streaks, marks, "Did it help?").
+- Bottom `#player`: transport.
+- Share: canvas card + read-only `?s=<base64url JSON>` links. Settings: `<dialog>`.
+
+## Data
+
+- `data/library.json` is generated: `python3 scripts/parse.py <V6 .md> raw.json && python3 scripts/enrich.py raw.json data/library.json`. Source of truth: Cloudflare R2 `brainstorm/personal-protocols/2026-12-20_Future_Self_OS_Aura_Library_V6_WORKING.md`. Per-mode actions and Dharma lines live in `scripts/enrich.py`.
+- `data/activate.json`: hand-written from the V6.2 add-ons (Goggins, I Am The One, Stark Expo) and the Gita/Vishnu/Superstar layer.
+- Device state: `localStorage['ssp.v1']` = `{ pins, marks, ifthen, times, days: { 'YYYY-MM-DD': { blocks, cues, plays } } }`. Keep this shape readable; v2 migrates it.
+
+## Checks
+
+Serve with `python3 -m http.server 8000`. There is no test suite yet; v1 was checked by a Playwright click-through at 1440 px and 390 px (see `docs/PLAN.md`). Add `tests/` with Playwright before larger changes.
