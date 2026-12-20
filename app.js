@@ -41,7 +41,7 @@ const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMin
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function logicalToday() { const d = new Date(); if (nowMin() < ROLLOVER) d.setDate(d.getDate() - 1); d.setHours(12, 0, 0, 0); return d; }
 const dayKey = (off = 0) => { const d = logicalToday(); d.setDate(d.getDate() + off); return ymd(d); };
-const day = (k = dayKey()) => (S.days[k] ||= { blocks: {}, cues: [], plays: {} });
+const day = (k = dayKey()) => { const d = (S.days[k] ||= {}); d.blocks ||= {}; d.cues ||= []; d.plays ||= {}; return d; };
 const fmt = m => m == null ? 'Any time' : (((Math.floor(m / 60) % 24) % 12) || 12) + ':' + String(m % 60).padStart(2, '0') + ' ' + (Math.floor(m / 60) % 24 >= 12 ? 'PM' : 'AM');
 const startOf = m => S.times[m.id] ?? m.start;
 const scheduled = () => LIB.modes.filter(m => !m.anytime).sort((a, b) => startOf(a) - startOf(b));
@@ -276,6 +276,7 @@ function onState(e) {
   YT.playing = e.data === S_.PLAYING; renderPlayerButton();
   if (e.data === S_.PLAYING && !YT.counted) { YT.counted = true; addPlay(UI.cur); }
   if (e.data === S_.ENDED) {
+    YT.counted = false; // pressing play again after the end is a new play
     const mk = S.marks[UI.cur] || {};
     if (UI.repeat) { YT.counted = false; YT.player.seekTo(mk.s || 0, true); YT.player.playVideo(); return; }
     const m = REF[UI.cur].mode; if (m) toast('Now: ' + (S.ifthen[m.id] || m.ifthen));
@@ -364,7 +365,7 @@ function renderShared(p) {
   document.body.classList.add('share-mode'); $('#app').hidden = true; const box = $('#shared'); box.hidden = false;
   const cue = c => `<li>${c[2] ? `<img class="thumb" src="${thumb(c[2])}" alt="" data-fallback="">` : ''}<span><span class="n">${esc(c[0])}</span><span class="sub">${esc(c[1])}</span></span>${c[2] ? `<a class="btn" style="margin-left:auto" href="${ytWatch(c[2], c[3])}" target="_blank" rel="noopener">Watch</a>` : ''}</li>`;
   let h = '';
-  if (p.t === 'block') { const m = byId(p.m);
+  if (p.t === 'block') { const m = byId(p.m); if (!m) throw new Error('unknown block');
     h = `<div style="display:flex;gap:18px;align-items:flex-end">${coverHTML(m, '120px')}<div><div class="kick mono">Scene ${esc(String(m.num).padStart(2, '0'))} · ${m.anytime ? 'Any time' : fmt(m.start)}</div><h1>${esc(m.name)}</h1><p class="muted" style="margin:0">${esc(m.state)}</p></div></div>
       <div class="ifthen" style="margin:22px 0"><div>${esc(p.f)}</div></div><ul class="tt">${(p.c || []).map(cue).join('')}</ul>`;
   } else { const v = Object.values(p.b || {});
@@ -461,7 +462,7 @@ setInterval(() => { const c = currentMode()?.id || 'sleep'; if (c !== lastMode) 
   indexRefs();
   const n = Object.values(REF).length; $('#q').placeholder = `Search ${n} scenes and songs`;
   const sp = new URLSearchParams(location.search).get('s');
-  if (sp) { try { return renderShared(unb64(sp)); } catch (e) { toast('That share link is damaged'); } }
+  if (sp) { try { return renderShared(unb64(sp)); } catch (e) { document.body.classList.remove('share-mode'); $('#app').hidden = false; $('#shared').hidden = true; toast('That share link is damaged'); } }
   lastMode = currentMode()?.id || 'sleep';
   setRight(window.matchMedia('(min-width: 1100px)').matches);
   renderRightShell(); renderLeft(); renderRight(); renderPlayer();

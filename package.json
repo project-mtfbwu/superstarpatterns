@@ -1,10 +1,11 @@
 {
   "name": "superstarpatterns",
   "private": true,
-  "description": "Static site; package.json exists only for the Playwright checks in tests/.",
+  "description": "Static site; package.json holds the Playwright checks and the Cloudflare deploy.",
   "scripts": {
     "serve": "python3 -m http.server 8000",
-    "test": "playwright test --trace off"
+    "test": "playwright test --trace off",
+    "deploy": "npm test && node scripts/build-worker.mjs && npx wrangler@4 deploy"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0"

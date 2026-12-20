@@ -286,3 +286,16 @@ test('each cue list and genre opens as a YouTube playlist of its videos', async 
   const metal = mid(page).locator('a.pl', { hasText: 'Rock & metal' });
   expect(await metal.getAttribute('href')).toBe('https://www.youtube.com/watch_videos?video_ids=CD-E-LDc384,6xjJ2XIbGRk,kXYiU_JCYtU,eVTXPUF4Oz4,LYU-8IFcDPw,RYnFIRc0k6E,ZpUYjpKg9KY,Dn8vzTsnPps,X4bgXH3sJ2Q,86URGgqONvA,Xg9aQvjMS60');
 });
+
+test('QC: replaying a cue after it ends counts again; a bad share link falls back to the app', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m08' });
+  await mid(page).locator('[data-play="08.01"]').click();
+  await expect(page.locator('#right .stats')).toContainText('1Today');
+  await page.evaluate(() => window.__ytPlayer.end());
+  await page.locator('#player [data-act="toggle"]').click();
+  await expect(page.locator('#right .stats')).toContainText('2Today');
+  const bad = Buffer.from(JSON.stringify({ v: 1, t: 'block', m: 'zz', f: 'x', c: [] })).toString('base64url');
+  await page.goto('/?s=' + bad);
+  await expect(page.locator('#app')).toBeVisible();
+  await expect(page.locator('#toast')).toHaveText('That share link is damaged');
+});
