@@ -552,3 +552,15 @@ test('share studio: Minimal puts the cue still behind the stack, or plain grey',
   await page.locator('[data-sh="bg"][data-v="plain"]').click();
   await expect.poll(corner).toEqual([243, 243, 243]);
 });
+
+test('share studio: picture picker offers videos and songs and picks one automatically', async ({ page }) => {
+  errors = await openApp(page, { path: '/#m11' });
+  await page.locator('.topnav [data-act="share"]').click();
+  await expect(page.locator('.bgrow-h', { hasText: 'Videos' })).toBeVisible();
+  await expect(page.locator('.bgrow-h', { hasText: 'Songs' })).toBeVisible();
+  const first = page.locator('[data-sh="bg"][data-v^="cue:"]').first();
+  await expect(first).toHaveAttribute('aria-pressed', 'true'); // shown behind the card without choosing
+  const song = page.locator('[data-sh="bg"][data-v^="cue:FM"]').first();
+  await song.click();
+  await expect(song).toHaveAttribute('aria-pressed', 'true');
+});

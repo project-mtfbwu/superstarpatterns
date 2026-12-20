@@ -90,7 +90,7 @@ Share today opens a studio with four cards drawn from Jay's own references, plus
 - **Big word**: one big word (yours to change) with floating cards around it, play bar, page dots and a pill.
 - **Minimal**: your logged blocks as stacked cards over the cue still (or your photo or clip), numbers on a white panel; or plain grey.
 
-The picture is a still from today's cues, your photo, or a clip of up to 15 s from your own video, which plays inside the card and is recorded on the device (with or without its sound). Formats: Story, Post, Square. Your line is editable, with the ACOS line as the default. Save or share as a picture or video; your photo or video never leaves the device. From seouk26 only the workflow is reused (pick, trim, MediaRecorder, share sheet), not its card designs.
+The picture is picked for you (a still from today’s helped or played cue, else the open block’s) and you can choose any still from the Videos (scenes) or Songs (soundtrack) rows, your photo, or a clip of up to 15 s from your own video, which plays inside the card and is recorded on the device (with or without its sound). Formats: Story, Post, Square. Your line is editable, with the ACOS line as the default. Save or share as a picture or video; your photo or video never leaves the device. From seouk26 only the workflow is reused (pick, trim, MediaRecorder, share sheet), not its card designs.
 
 The read-only link shows the same window stack with the day's cue playing inside the front window (YouTube embed, where the video allows embedding; otherwise a link to watch on YouTube).
 

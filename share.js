@@ -261,24 +261,32 @@ async function recordStudio(cv, onProgress) {
 }
 
 /* ---------- the studio UI ---------- */
-function cueChoices() {
-  const d = day(), ids = [...new Set([...(d.cues || []).filter(c => c.helped).map(c => c.ref), ...Object.keys(d.plays || {})])].filter(id => REF[id]?.r?.yt);
-  if (ids.length < 4) for (const m of outcome().logged) for (const r of m.m.refs) if (r.yt && !ids.includes(r.id) && ids.length < 6) ids.push(r.id);
-  return ids.slice(0, 8);
+/* pictures to choose from: today's helped and played first, then the open or current block, then the blocks you logged.
+   Videos are the film-scene cues; songs are the soundtrack tracks. Never empty while the library has anything. */
+function pictureChoices() {
+  const d = day(), seen = new Set(), vids = [], songs = [];
+  const add = id => { const R = REF[id]; if (!R?.r?.yt || seen.has(id)) return; seen.add(id); (R.kind === 'track' ? songs : vids).push(id); };
+  (d.cues || []).filter(c => c.helped).map(c => c.ref).reverse().forEach(add);
+  Object.entries(d.plays || {}).sort((a, b) => b[1] - a[1]).forEach(([id]) => add(id));
+  const blocks = [byId(UI.open), currentMode(), ...outcome().logged.map(x => x.m)].filter(Boolean);
+  for (const m of blocks) { m.refs.forEach(r => add(r.id)); (m.fm || []).forEach(n => (LIB.fm.find(f => f.num === n)?.tracks || []).forEach(t => add(t.id))); }
+  return { vids: vids.slice(0, 12), songs: songs.slice(0, 12) };
 }
+function cueChoices() { const p = pictureChoices(); return [...p.vids, ...p.songs]; }
 function seg(name, opts, cur) { return `<div class="styles" role="group" aria-label="${name}">${opts.map(([v, l]) => `<button class="btn" data-sh="${name}" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`; }
 function studioHTML() {
-  const cues = cueChoices(), video = ST.bg.kind === 'video', minimal = ST.style === 'minimal';
+  const pics = pictureChoices(), video = ST.bg.kind === 'video', minimal = ST.style === 'minimal';
   const s = dayStats(), sug = [['↺ My day, in my words', acosLine(s.o)], ...['Rest counts. I showed up anyway.', 'Same person, appropriate response.', 'I am already him. Today was proof.'].map(t => [t, t])];
   const tones = TONES[ST.style];
   return `<canvas id="card" width="1080" height="1350" aria-label="Share card preview"></canvas>
     <div class="studio">
     <h3>Style</h3>${seg('style', SH.STYLES, ST.style)}
     <h3>Format</h3>${seg('fmt', Object.entries(SH.FORMATS).map(([k, f]) => [k, f.label]), ST.fmt)}
-    <h3>Picture</h3><p class="muted" style="margin:0 0 6px">A still from today’s cues, your photo, or a clip of your own video that plays inside the card.</p>
+    <h3>Picture</h3><p class="muted" style="margin:0 0 6px">A still from a video or a song, your photo, or a clip of your own video that plays inside the card.</p>
+    ${[['Videos', pics.vids], ['Songs', pics.songs]].filter(([, l]) => l.length).map(([h, l]) => `<div class="bgrow-h mono muted">${h}</div><div class="bgs">${l.map(id => `<button class="bgt" data-sh="bg" data-v="cue:${id}" aria-pressed="${ST.bg.kind === 'cue' && ST.bg.id === id}" title="${esc(REF[id].r.title + ' · ' + REF[id].r.scene)}"><img src="${thumb(REF[id].r.yt)}" alt="" data-fallback="">${esc(REF[id].r.title)}</button>`).join('')}</div>`).join('')}
+    <div class="bgrow-h mono muted">Yours</div>
     <div class="bgs">
       ${minimal ? `<button class="bgt" data-sh="bg" data-v="plain" aria-pressed="${ST.bg.kind === 'plain' || ST.bg.kind === 'none'}"><span class="sw plain"></span>Plain</button>` : ''}
-      ${cues.map(id => `<button class="bgt" data-sh="bg" data-v="cue:${id}" aria-pressed="${ST.bg.kind === 'cue' && ST.bg.id === id}" title="${esc(REF[id].r.title + ' · ' + REF[id].r.scene)}"><img src="${thumb(REF[id].r.yt)}" alt="" data-fallback="">${esc(REF[id].r.title)}</button>`).join('')}
       <label class="bgt" aria-pressed="${ST.bg.kind === 'photo'}"><span class="sw">＋</span>Your photo<input type="file" accept="image/*" data-sh-file="photo" hidden></label>
       ${canMakeVideo() ? `<label class="bgt" aria-pressed="${video}"><span class="sw">▶</span>Your video<input type="file" accept="video/*" data-sh-file="video" hidden></label>` : ''}
     </div>
@@ -299,7 +307,7 @@ async function bgImage() {
   if (ST.bg.kind === 'photo') return loadImg(ST.bg.url);
   return null;
 }
-async function loadStills() { const got = await Promise.all(cueChoices().map(id => cueStill(REF[id].r.yt).catch(() => null))); STILLS = got.filter(Boolean); }
+async function loadStills() { const got = await Promise.all(cueChoices().slice(0, 6).map(id => cueStill(REF[id].r.yt).catch(() => null))); STILLS = got.filter(Boolean); }
 async function renderStudio(rebuild = true) {
   const box = $('#studio-box'); if (!box) return;
   if (rebuild) box.innerHTML = studioHTML();

@@ -323,3 +323,4 @@ body.share-mode { overflow: auto; background: var(--paper); }
 .sv-media { aspect-ratio: 16 / 9; background: #15171C; } .sv-media img, .sv-media iframe { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
 .sv-line { position: relative; color: #fff; font: italic 500 20px/1.45 var(--serif); text-shadow: 0 1px 10px rgba(0,0,0,.6); margin: 18px 4px 4px; }
 @media (max-width: 600px) { .sv-win.front { width: 88%; margin-left: 10%; } .sv-win.back { width: 80%; } }
+.bgrow-h { margin: 8px 0 4px; }
